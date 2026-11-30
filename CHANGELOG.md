@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added agent-oriented architecture documentation (`AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/decisions.md`)
 
 ### Changed
+
+- Restores Jason/GCMv10 PCHEM behavior for default L72 configuration while enhancing non-L72 behavior
+- Reworked H2O and OX relaxation constraints
+- Updated mesospheric ozone photolysis behavior
+- Smoothed vertical transition in the water-vapor/plume loss term
+
 ### Removed
 ### Fixed
 ### Deprecated
