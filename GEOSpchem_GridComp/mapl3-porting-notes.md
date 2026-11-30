@@ -1,6 +1,6 @@
 # GEOS_PChemGridComp MAPL3 porting plan
 
-Status (2026-11-30): steps 0 (code sync only; MAPL2 capture not done), 1 and 2 done on branch `feature/pchakrab/merge-develop-pchem` (off `release/MAPL-v3`). D1 decided; D2-D6 open.
+Status (2026-11-30): steps 0 (code sync only; MAPL2 capture not done), 1, 2 and 3 done, and the `TRCHEM` part of steps 4 and 6 (D3), on branch `feature/pchakrab/merge-develop-pchem` (off `release/MAPL-v3`). D1 and D3 decided; D2, D4-D6 open. Not built yet.
 
 Derived from the Moist notes (`GEOSgcm_GridComp`: `GEOSagcm_GridComp/GEOSphysics_GridComp/GEOSmoist_GridComp/mapl3-porting-notes.md`, `mapl3-friendlies-to-services.md`), the Radiation notes (`@GEOSradiation_GridComp/mapl3-porting-notes.md` and those of `GEOSirrad_GridComp`, `GEOSsolar_GridComp`, `GEOSsatsim_GridComp`), the GOCART2G notes (`SU2G_GridComp`, `CA2G_GridComp`, `NI2G_GridComp`), the "Porting to MAPL3" rules in the `GEOSgcm_GridComp` `AGENTS.md`, and this repository's `docs/ARCHITECTURE.md`. Their general lessons are not repeated here.
 
@@ -57,16 +57,23 @@ Derived from the Moist notes (`GEOSgcm_GridComp`: `GEOSagcm_GridComp/GEOSphysics
 - Checked: after mapping the old macro forms to the new ones, the normalized statements are identical except for the include, the new assert messages and `AINC_UPDATE`'s `_RETURN`. No `_RC`/`_STAT` ends a one-line `if`. Five lines exceed 132 columns (long `_ASSERT` messages); the fixture builds with `-ffree-line-length-none` (gfortran) and ifx has no limit.
 
 ### 3. State specs
-- `PChem_StateSpecs.rc` with imports `PLE`, `TROPP`, `O3AINC` (`COND: do_ainc`), `Q` (per D3); internals `OX` .. `CH4` (`COND: doing_rats`) and `AOA`, all `ADD2EXPORT: T`, `FILL: 0.0` (MAPL2 zero-filled; the module comment says species start at zero without a restart); exports per the `develop` file with `COND: doing_rats`. `doing_rats` and `do_ainc` are module logicals set in SetServices before the includes (Moist `COND` pattern). `O3AINC`'s `DEFAULT 0.0` -> `FILL: 0.0`.
+- `PChem_StateSpecs.rc` with imports `PLE`, `TROPP`, `O3AINC` (`COND: do_ainc`); no `Q` (D3); internals `OX` .. `CH4` (`COND: doing_rats`) and `AOA`, all `ADD2EXPORT: T`, `FILL: 0.0` (MAPL2 zero-filled; the module comment says species start at zero without a restart); exports per the `develop` file with `COND: doing_rats`. `doing_rats` and `do_ainc` are module logicals set in SetServices before the includes (Moist `COND` pattern). `O3AINC`'s `DEFAULT 0.0` -> `FILL: 0.0`.
 - `mapl_acg(... IMPORT_SPECS EXPORT_SPECS INTERNAL_SPECS)`; pointers stay hand-written `MAPL_StateGetPointer` (Run fetches by run-time name in `UPDATE`).
 - Service imports (D4) stay hand-written `MAPL_GridCompAddSpec` calls.
+
+**Done (2026-11-30), committed together with the `TRCHEM` change ("PCHEM: provide the TRCHEM service and move the state specs to PChem_StateSpecs.rc"); the generator was not run and nothing was built.**
+- `PChem_StateSpecs.rc`: 2 imports plus `O3AINC` (`FILL: 0.0`, `COND: IO3AINC /= 0`), 7 internals (`FILL: 0.0`, `ADD2EXPORT: T`; the six species `COND: Doing_RATs`, `AOA` unconditional), 22 exports (`COND: Doing_RATs`, including `OX_PCRIT`/`H2O_PCRIT` from `develop`). `COND` tests the SetServices locals `Doing_RATs` and `IO3AINC`, not module variables: the generated includes sit inside SetServices, and PCHEM does not use the pointer includes (`UPDATE` fetches by run-time name), so Moist's reason for module variables does not apply.
+- `RESTART` left blank (decided 2026-11-30). MAPL3 has only `RESTART_REQUIRED` and `RESTART_SKIP` (`mapl_RestartModes_mod`); a blank column is `REQUIRED` (`make_characteristics.F90`), and ACG's `OPTIONAL` maps to a `MAPL_RESTART_OPTIONAL` that no longer exists (as the SU2G notes say). Same behaviour as MAPL2: there the internals had the default `MAPL_RestartOptional` (`MAPL_AddInternalSpec`), but a missing restart file was still an error unless `MAPL_ENABLE_BOOTSTRAP` (default `NO`) was set, and with it missing optional fields were bootstrapped too (`MAPL_ESMFStateReadFromFile`, `bootstrapable`). MAPL3's reader applies only `SKIP` per field and allows a missing file or variable only with the component's `bootstrap` restart control (default off; `RestartHandler.F90`, `parse_component_spec`). So MAPL2 `MAPL_ENABLE_BOOTSTRAP: YES` corresponds to `bootstrap: true` in PCHEM's restart controls; the module comment's "initialized to zero" holds only then. *Unverified:* that a bootstrapped field keeps its `FILL` value.
+- `O3AINC` kept as a conditional row (D5 recommendation, not yet confirmed); whether MAPL3 uses `FILL` on an unconnected import as MAPL2 used `DEFAULT` is not checked.
+- SetServices: the 32 MAPL2 `MAPL_Add*Spec` calls replaced by `#include "PChem_Import___.h"`, `"PChem_Internal___.h"`, `"PChem_Export___.h"` where they were; the `<X>_FRIENDLIES` reads stay for step 4. `CMakeLists.txt`: `mapl_acg(${this} PChem_StateSpecs.rc IMPORT_SPECS EXPORT_SPECS INTERNAL_SPECS)` (the directory is not built on this line yet).
+- Checked by script against the MAPL2 calls: same 32 names, units, dims, vertical location and long names, and `O3AINC`'s default; only the `Q` import is gone (D3). Long names with spaces (`OX relaxation critical pressure`) and parentheses (`CFC11_(CCl3F)_...`) are kept as in MAPL2; that ACG accepts them is not checked.
 
 ### 4. SetServices
 - Signature per `I_SetServices`; Run with `phase_name="run"`; `AINC_UPDATE` per D5 as a second named phase.
 - Registry check per D2, before anything else, as MAPL2 (without `doing_PC`, register nothing and return).
 - Resources via `MAPL_GridCompGetResource` (no colon; strings `character(:), allocatable`); `RATS_PROVIDER` gets `_RC` (MAPL2 did not check it).
 - Friendlies (D4): parse each `<X>_FRIENDLIES` on `:` and push the species onto per-service `StringVector`s; one service import per non-empty list. Keep the `ANALYSIS_OX_PROVIDER` assert.
-- `TRCHEM` service export (D3).
+- `TRCHEM` service export (D3). **Done (2026-11-30), ahead of the rest of this step**, in the step 3 commit (see D3).
 - Private state with `_SET_NAMED_PRIVATE_STATE`; drop `MAPL_TimerAdd` and `MAPL_GenericSetServices`.
 
 ### 5. Initialize
@@ -80,7 +87,7 @@ Derived from the Moist notes (`GEOSgcm_GridComp`: `GEOSagcm_GridComp/GEOSphysics
 - Edge remap of `PLE` to `0:LM` through a `contiguous` scratch pointer.
 - Climatology read: keep root read + `MPI_Bcast` (or `MAPL_CommsBcast`); keep the mid-month alarm logic and the rewind check.
 - `TROPP` comparisons against a module `MAPL2_UNDEF = 1.0e15` (as Moist's `SNOMAS`, SU2G); `TTO3` fill keeps `MAPL_UNDEF`. Confirm in the standalone case what the `TROPP` provider fills with.
-- Water: per D3, replace `MAPL_VerifyFriendly` with "the `TRCHEM` bundle holds a field whose `standard_name` is `specific_humidity`", and update that field.
+- Water: per D3, replace `MAPL_VerifyFriendly` with "the `TRCHEM` bundle holds a field whose `standard_name` is `specific_humidity`", and update that field. **Done (2026-11-30)** (see D3).
 - `O3`/`O3PPMV`/`TO3`/`TTO3` and `<X>_PROD`/`_LOSS`/`_TEND` already guarded by `associated()`; MAPL3 does not allocate unrequested exports, which matches.
 - `AINC_UPDATE` per D5.
 
@@ -90,7 +97,7 @@ Derived from the Moist notes (`GEOSgcm_GridComp`: `GEOSagcm_GridComp/GEOSphysics
 
 ### 8. Standalone regression `pchem-sa`
 - `GEOSpchem_GridComp/regression/` (as GWD's), C12L181, one step at the capture time, 6 PETs, no ExtData, History only activates the written exports, `logging.yaml`.
-- Children: `PCHEM` (`pchem.yaml`: the capture's settings, internal restart from "before"), `DataForPCHEM` (`PLE`, `TROPP`, and `Q` if D3 keeps the import), `DataMoist` (internal `Q` from the capture's "before" import, `TRCHEM: {class: service, items: [Q]}`). `TRADV`/`TRDIFF`/`MTR`/`TRANA` subscriptions unconnected (Moist step 10 reasoning).
+- Children: `PCHEM` (`pchem.yaml`: the capture's settings, internal restart from "before"), `DataForPCHEM` (`PLE`, `TROPP`), `DataMoist` (internal `Q` from the capture's "before" import, `TRCHEM: {class: service, items: [Q]}`). `TRADV`/`TRDIFF`/`MTR`/`TRANA` subscriptions unconnected (Moist step 10 reasoning).
 - The climatology file in the case's regression data (size not checked).
 - `cmpchk.py` from `moist-gfdl1m-gf-uw-sa`; compare PCHEM's import/internal/export and `DataMoist`'s `Q` with the capture's `Q` "after". Bit-for-bit. Sentinel run to fix the History list.
 - The refresh alarm: MAPL2 read the climatology at 21:00 and not at 21:20, the standalone case reads at 21:20; the bracketing months are the same, so the stored climatology should be too.
@@ -104,7 +111,7 @@ Chemistry parent, Physics and Agcm are MAPL2. Connecting `TRCHEM` to Moist, PCHE
 ## Decisions (open)
 1. **D1 Source baseline. DECIDED (2026-11-30):** `develop` merged into `release/MAPL-v3` (step 0), so the port starts from v11.11.0's file.
 2. **D2 Registry.** Recommended (closest to MAPL2): keep `Chem_RegistryCreate`, `use Chem_RegistryMod` instead of `Chem_Mod`, and build a library holding only `Chem_RegistryMod.F90` (GMAO_mpeu only); the standalone case then needs `Chem_Registry.rc` with `doing_PC: yes` in its run directory. Alternative: replace `doing_PC` by a PCHEM resource key.
-3. **D3 Water update.** Recommended (follows Moist's `TRCHEM` decision): PCHEM provides `TRCHEM` and writes `Q` there, never into an import (SatSim notes, step 14). Open: keep the plain `Q` import (MAPL2 contract, but then unused) or drop it.
+3. **D3 Water update. DECIDED (2026-11-30): PCHEM provides `TRCHEM`; the `Q` import is dropped.** Moist exports no `Q` on this line (its `Q` is an internal without `add_to_export`, `GFDL_1M_Setup`, `BACM_1M_Setup`; not in `Moist_StateSpecs.rc` or in the `moist-gfdl1m-gf-uw-sa` export checkpoint), so a plain `Q` import would have no provider; FV3 gets `Q` the same way through `TRADV`. Implemented in the step 3 commit (not built): SetServices registers the `TRCHEM` export (`MAPL_STATEITEM_SERVICE`, standard name `chemically_updated_quantities`, as Moist subscribes it) in place of the `Q` import; Run calls `get_chem_updated_q`, which asserts the import and export bundles share data (as Moist for `MTR`), finds the field whose standard name is `specific_humidity` (as FVdycoreCubed's `get_short_name`), and returns a pointer to it, or null if there is none, which replaces `MAPL_VerifyFriendly(IMPORT,'Q','CHEMISTRY')`; `UPDATE` and `UPDATE_H2O_PL` take that pointer instead of fetching the `Q` import. Not checked: a provided service with no subscriber; connecting Moist (a Physics child) to PCHEM (a Chemistry child) needs Chemistry to forward the service, untested (`MAPL_GridCompReexport` for a service not checked).
 4. **D4 Friendlies.** Recommended: `DYNAMICS` -> `TRADV`, `TURBULENCE` -> `TRDIFF`, `MOIST` -> `MTR`, `ANALYSIS` -> `TRANA`; the component's own name -> nothing extra (all internals are `ADD2EXPORT`); other tokens ignored, as MAPL2 did.
 5. **D5 `AINC_UPDATE`.** Recommended: port it as a second phase, untested (offline only, default off), with the 1-based `PLE` and an issue for the MAPL2 out-of-bounds read. Alternative: `_FAIL` when `ALLOW_PCHEM_AINC_UPDATE /= 0`.
 6. **D6 Location of `pchem-sa`.** `GEOSpchem_GridComp/regression/` (recommended, as GWD) or a new `@GEOSchem_GridComp/regression/`.

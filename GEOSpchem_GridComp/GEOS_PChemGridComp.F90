@@ -306,44 +306,16 @@ contains
 
       ! !IMPORT STATE:
 
-      call MAPL_AddImportSpec(GC, &
-           SHORT_NAME='PLE', &
-           LONG_NAME='air_pressure', &
-           UNITS='Pa', &
-           DIMS=MAPL_DimsHorzVert, &
-           VLOCATION=MAPL_VLocationEdge, &
-           _RC)
+#include "PChem_Import___.h"
 
-      call MAPL_AddImportSpec(GC, &
-           SHORT_NAME='Q', &
-           LONG_NAME='specific_humidity', &
-           UNITS='kg kg-1', &
-           DIMS=MAPL_DimsHorzVert, &
-           VLOCATION=MAPL_VLocationCenter, &
-           _RC)
-
-      call MAPL_AddImportSpec(GC, &
-           SHORT_NAME='TROPP', &
-           LONG_NAME='tropopause_pressure', &
-           UNITS='Pa', &
-           DIMS=MAPL_DimsHorzOnly, &
-           VLOCATION=MAPL_VLocationNone, &
-           _RC)
-
-      if (IO3AINC /=0) then
-         ! The following import is only for offline purposes
-         ! NOTE: This is only used in offline applications so when adding new
-         !       fields to IMPORT state the suggestion is to add them BEFORE
-         !       this state - unlike the usual procedure of always appending
-         !       to the end of the state.
-         call MAPL_AddImportSpec(GC, &
-              SHORT_NAME='O3AINC', &
-              LONG_NAME='ozone_analysis_increment', &
-              UNITS='kg kg-1', &
-              default=0.0, &
-              DIMS=MAPL_DimsHorzVert, &
-              VLOCATION=MAPL_VLocationCenter, _RC)
-      end if
+      ! TRCHEM: the quantities other components let chemistry update in place (MAPL2:
+      ! FRIENDLYTO=CHEMISTRY). Moist subscribes its Q; Run updates it with the water
+      ! production and loss. Replaces MAPL2's Q import.
+      call MAPL_GridCompAddSpec(GC, &
+           state_intent=ESMF_STATEINTENT_EXPORT, &
+           short_name='TRCHEM', &
+           standard_name='chemically_updated_quantities', &
+           itemtype=MAPL_STATEITEM_SERVICE, _RC)
 
       ! !INTERNAL STATE:
 
@@ -378,254 +350,13 @@ contains
          Doing_RATs = .false.
       end if
 
-      AddingRATS: if (Doing_RATs) then
-
-         call MAPL_AddInternalSpec(GC, &
-              SHORT_NAME='OX', &
-              LONG_NAME='odd_oxygen_volume_mixing_ratio', &
-              UNITS='mol mol-1', &
-              FRIENDLYTO=OXFRIENDLY, &
-              DIMS=MAPL_DimsHorzVert, &
-              VLOCATION=MAPL_VLocationCenter, &
-              _RC)
-
-         call MAPL_AddInternalSpec(GC, &
-              SHORT_NAME='N2O', &
-              LONG_NAME='nitrous_oxide_volume_mixing_ratio', &
-              UNITS='mol mol-1', &
-              FRIENDLYTO=N2OFRIENDLY, &
-              DIMS=MAPL_DimsHorzVert, &
-              VLOCATION=MAPL_VLocationCenter, &
-              _RC)
-
-         call MAPL_AddInternalSpec(GC, &
-              SHORT_NAME='CFC11', &
-              LONG_NAME='CFC11_(CCl3F)_volume_mixing_ratio', &
-              UNITS='mol mol-1', &
-              FRIENDLYTO=CFC11FRIENDLY, &
-              DIMS=MAPL_DimsHorzVert, &
-              VLOCATION=MAPL_VLocationCenter, &
-              _RC)
-
-         call MAPL_AddInternalSpec(GC, &
-              SHORT_NAME='CFC12', &
-              LONG_NAME='CFC12_(CCl2F2)_volume_mixing_ratio',&
-              UNITS='mol mol-1', &
-              FRIENDLYTO=CFC12FRIENDLY, &
-              DIMS=MAPL_DimsHorzVert, &
-              VLOCATION=MAPL_VLocationCenter, &
-              _RC)
-
-         call MAPL_AddInternalSpec(GC, &
-              SHORT_NAME='HCFC22', &
-              LONG_NAME='HCFC22_(CHClF2)_volume_mixing_ratio', &
-              UNITS='mol mol-1', &
-              FRIENDLYTO=HCFC22FRIENDLY, &
-              DIMS=MAPL_DimsHorzVert, &
-              VLOCATION=MAPL_VLocationCenter, &
-              _RC)
-
-         call MAPL_AddInternalSpec(GC, &
-              SHORT_NAME='CH4', &
-              LONG_NAME='methane_volume_mixing_ratio', &
-              UNITS='mol mol-1', &
-              FRIENDLYTO=CH4FRIENDLY, &
-              DIMS=MAPL_DimsHorzVert, &
-              VLOCATION=MAPL_VLocationCenter, &
-              _RC)
-
-      end if AddingRATS
-
-      call MAPL_AddInternalSpec(GC, &
-           SHORT_NAME='AOA', &
-           LONG_NAME='age_of_air', &
-           UNITS='days', &
-           FRIENDLYTO=AOAFRIENDLY, &
-           DIMS=MAPL_DimsHorzVert, &
-           VLOCATION=MAPL_VLocationCenter, &
-           _RC)
+#include "PChem_Internal___.h"
 
       ! !EXPORT STATE:
 
       ! Add species exports only if PCHEM is the RATS provider
       ! ------------------------------------------------------
-      AddingRATsExports: if (Doing_RATs) then
-
-         call MAPL_AddExportSpec(GC, &
-              SHORT_NAME='OX_TEND', &
-              LONG_NAME='tendency_of_odd_oxygen_mixing_ratio_due_to_chemistry', &
-              UNITS='mol mol-1 s-1', &
-              DIMS=MAPL_DimsHorzVert, &
-              VLOCATION=MAPL_VLocationCenter, &
-              _RC)
-
-         call MAPL_AddExportSpec(GC, &
-              SHORT_NAME='OX_PCRIT', &
-              LONG_NAME='OX relaxation critical pressure', &
-              UNITS='Pa', &
-              DIMS=MAPL_DimsHorzOnly, &
-              _RC)
-
-         call MAPL_AddExportSpec(GC, &
-              SHORT_NAME='H2O_TEND', &
-              LONG_NAME='tendency_of_water_vapor_mixing_ratio_due_to_chemistry', &
-              UNITS='kg kg-1 s-1', &
-              DIMS=MAPL_DimsHorzVert, &
-              VLOCATION=MAPL_VLocationCenter, &
-              _RC)
-
-         call MAPL_AddExportSpec(GC, &
-              SHORT_NAME='H2O_PCRIT', &
-              LONG_NAME='H2O relaxation critical pressure', &
-              UNITS='Pa', &
-              DIMS=MAPL_DimsHorzOnly, &
-              _RC)
-
-         call MAPL_AddExportSpec(GC, &
-              SHORT_NAME='OX_PROD', &
-              LONG_NAME='tendency_of_odd_oxygen_volume_mixing_ratio_due_to_production', &
-              UNITS='mol mol-1 s-1', &
-              DIMS=MAPL_DimsHorzVert, &
-              VLOCATION=MAPL_VLocationCenter, &
-              _RC)
-
-         call MAPL_AddExportSpec(GC, &
-              SHORT_NAME='OX_LOSS', &
-              LONG_NAME='tendency_of_odd_oxygen_volume_mixing_ratio_due_to_loss', &
-              UNITS='mol mol-1 s-1', &
-              DIMS=MAPL_DimsHorzVert, &
-              VLOCATION=MAPL_VLocationCenter, &
-              _RC)
-
-         call MAPL_AddExportSpec(GC, &
-              SHORT_NAME='N2O_PROD', &
-              LONG_NAME='tendency_of_nitrous_oxide_volume_mixing_ratio_due_to_production', &
-              UNITS='mol mol-1 s-1', &
-              DIMS=MAPL_DimsHorzVert, &
-              VLOCATION=MAPL_VLocationCenter, &
-              _RC)
-
-         call MAPL_AddExportSpec(GC, &
-              SHORT_NAME='N2O_LOSS', &
-              LONG_NAME='tendency_of_nitrous_oxide_volume_mixing_ratio_due_to_loss', &
-              UNITS='mol mol-1 s-1', &
-              DIMS=MAPL_DimsHorzVert, &
-              VLOCATION=MAPL_VLocationCenter, &
-              _RC)
-
-         call MAPL_AddExportSpec(GC, &
-              SHORT_NAME='CFC11_PROD', &
-              LONG_NAME='tendency_of_CFC11_volume_mixing_ratio_due_to_production', &
-              UNITS='mol mol-1 s-1', &
-              DIMS=MAPL_DimsHorzVert, &
-              VLOCATION=MAPL_VLocationCenter, &
-              _RC)
-
-         call MAPL_AddExportSpec(GC, &
-              SHORT_NAME='CFC11_LOSS', &
-              LONG_NAME='tendency_of_CFC11_volume_mixing_ratio_due_to_loss', &
-              UNITS='mol mol-1 s-1', &
-              DIMS=MAPL_DimsHorzVert, &
-              VLOCATION=MAPL_VLocationCenter, &
-              _RC)
-
-         call MAPL_AddExportSpec(GC, &
-              SHORT_NAME='CFC12_PROD', &
-              LONG_NAME='tendency_of_CFC12_volume_mixing_ratio_due_to_production', &
-              UNITS='mol mol-1 s-1', &
-              DIMS=MAPL_DimsHorzVert, &
-              VLOCATION=MAPL_VLocationCenter, &
-              _RC)
-
-         call MAPL_AddExportSpec(GC, &
-              SHORT_NAME='CFC12_LOSS', &
-              LONG_NAME='tendency_of_CFC12_volume_mixing_ratio_due_to_loss', &
-              UNITS='mol mol-1 s-1', &
-              DIMS=MAPL_DimsHorzVert, &
-              VLOCATION=MAPL_VLocationCenter, &
-              _RC)
-
-         call MAPL_AddExportSpec(GC, &
-              SHORT_NAME='HCFC22_PROD', &
-              LONG_NAME='tendency_of_HCFC22_volume_mixing_ratio_due_to_production', &
-              UNITS='mol mol-1 s-1', &
-              DIMS=MAPL_DimsHorzVert, &
-              VLOCATION=MAPL_VLocationCenter, &
-              _RC)
-
-         call MAPL_AddExportSpec(GC, &
-              SHORT_NAME='HCFC22_LOSS', &
-              LONG_NAME='tendency_of_HCFC22_volume_mixing_ratio_due_to_loss', &
-              UNITS='mol mol-1 s-1', &
-              DIMS=MAPL_DimsHorzVert, &
-              VLOCATION=MAPL_VLocationCenter, &
-              _RC)
-
-         call MAPL_AddExportSpec(GC, &
-              SHORT_NAME='CH4_PROD', &
-              LONG_NAME='tendency_of_methane_volume_mixing_ratio_due_to_production', &
-              UNITS='mol mol-1 s-1', &
-              DIMS=MAPL_DimsHorzVert, &
-              VLOCATION=MAPL_VLocationCenter, &
-              _RC)
-
-         call MAPL_AddExportSpec(GC, &
-              SHORT_NAME='CH4_LOSS', &
-              LONG_NAME='tendency_of_methane_volume_mixing_ratio_due_to_loss', &
-              UNITS='mol mol-1 s-1', &
-              DIMS=MAPL_DimsHorzVert, &
-              VLOCATION=MAPL_VLocationCenter, &
-              _RC)
-
-         call MAPL_AddExportSpec(GC, &
-              SHORT_NAME='H2O_PROD', &
-              LONG_NAME='tendency_of_specific_humidity_due_to_production', &
-              UNITS='s-1', &
-              DIMS=MAPL_DimsHorzVert, &
-              VLOCATION=MAPL_VLocationCenter, &
-              _RC)
-
-         call MAPL_AddExportSpec(GC, &
-              SHORT_NAME='H2O_LOSS', &
-              LONG_NAME='tendency_of_specific_humidity_due_to_loss', &
-              UNITS='s-1', &
-              DIMS=MAPL_DimsHorzVert, &
-              VLOCATION=MAPL_VLocationCenter, &
-              _RC)
-
-         call MAPL_AddExportSpec(GC, &
-              SHORT_NAME='O3', &
-              LONG_NAME='ozone_mass_mixing_ratio', &
-              UNITS='kg kg-1', &
-              DIMS=MAPL_DimsHorzVert, &
-              VLOCATION=MAPL_VLocationCenter, &
-              _RC)
-
-         call MAPL_AddExportSpec(GC, &
-              SHORT_NAME='O3PPMV', &
-              LONG_NAME='ozone_volume_mixing_ratio', &
-              UNITS='ppmv', &
-              DIMS=MAPL_DimsHorzVert, &
-              VLOCATION=MAPL_VLocationCenter, &
-              _RC)
-
-         call MAPL_AddExportSpec(GC, &
-              SHORT_NAME='TO3', &
-              LONG_NAME='total_column_ozone', &
-              UNITS='Dobsons', &
-              DIMS=MAPL_DimsHorzOnly, &
-              VLOCATION=MAPL_VLocationNone, &
-              _RC)
-
-         call MAPL_AddExportSpec(GC, &
-              SHORT_NAME='TTO3', &
-              LONG_NAME='tropospheric_column_ozone', &
-              UNITS='Dobsons', &
-              DIMS=MAPL_DimsHorzOnly, &
-              VLOCATION=MAPL_VLocationNone, &
-              _RC)
-
-      end if AddingRATsExports
+#include "PChem_Export___.h"
 
       !EOS
 
@@ -1320,7 +1051,10 @@ contains
          ! Water
          !------
 
-         if (MAPL_VerifyFriendly(IMPORT, 'Q', 'CHEMISTRY')) then
+         ! Q is updated only if a subscriber put it in TRCHEM (MAPL2: only if the Q import
+         ! was friendly to CHEMISTRY).
+         call get_chem_updated_q(IMPORT, EXPORT, H2O, _RC)
+         if (associated(H2O)) then
 
             if (USE_H2O_ProdLoss) then
                call UPDATE_H2O_PL('H2O', H2O)
@@ -1465,8 +1199,8 @@ contains
          real, pointer, dimension(:, :) :: PCRIT_PTR
 
          if (trim(NAME) == "H2O") then
-            call MAPL_GetPointer(IMPORT, XX, 'Q', _RC)
-            _ASSERT(associated(XX), 'import Q is not allocated')
+            ! XX is the subscriber's Q from TRCHEM (get_chem_updated_q)
+            _ASSERT(associated(XX), 'Q from TRCHEM is not associated')
          else
             call MAPL_GetPointer(INTERNAL, XX, NAME, _RC)
             _ASSERT(associated(XX), 'internal '//trim(NAME)//' is not allocated')
@@ -1651,8 +1385,8 @@ contains
          real, allocatable, dimension(:, :) :: PCRIT_LOCAL, DELP_LOCAL
          real, pointer, dimension(:, :) :: PCRIT_PTR
 
-         call MAPL_GetPointer(IMPORT, XX, 'Q', _RC)
-         _ASSERT(associated(XX), 'import Q is not allocated')
+         ! XX is the subscriber's Q from TRCHEM (get_chem_updated_q)
+         _ASSERT(associated(XX), 'Q from TRCHEM is not associated')
 
          call MAPL_GetResource(MAPL, TAU, Label=trim(NAME) // "_RELAXTIME:", default=0.0, _RC)
 
@@ -1861,6 +1595,41 @@ contains
 
       _RETURN(_SUCCESS)
    end subroutine AINC_UPDATE
+
+   ! Q from the TRCHEM service bundle, or null if no subscriber put it there. The
+   ! bundle holds the subscribers' own fields (MAPL puts it in both states), and those
+   ! fields carry MAPL-generated names, so Q is found by its standard name, as
+   ! FVdycoreCubed's get_short_name does for TRADV.
+   subroutine get_chem_updated_q(import, export, q, rc)
+      type(ESMF_State), intent(inout) :: import
+      type(ESMF_State), intent(inout) :: export
+      real, pointer, intent(out) :: q(:, :, :)
+      integer, intent(out) :: rc
+
+      type(ESMF_FieldBundle) :: bundle, bundle_import
+      type(ESMF_Field) :: field
+      character(len=:), allocatable :: standard_name
+      logical :: same_data
+      integer :: n, field_count, status
+
+      q => null()
+
+      call ESMF_StateGet(export, 'TRCHEM', bundle, _RC)
+      call ESMF_StateGet(import, 'TRCHEM', bundle_import, _RC)
+      same_data = MAPL_FieldBundleSameData(bundle_import, bundle, _RC)
+      _ASSERT(same_data, 'TRCHEM bundles in import and export do not point to the same data')
+
+      call ESMF_FieldBundleGet(bundle, fieldCount=field_count, _RC)
+      do n = 1, field_count
+         call ESMF_FieldBundleGet(bundle, fieldIndex=n, field=field, _RC)
+         call MAPL_FieldGet(field, standard_name=standard_name, _RC)
+         if (trim(standard_name) /= 'specific_humidity') cycle
+         _ASSERT(.not. associated(q), 'TRCHEM holds more than one specific_humidity field')
+         call ESMF_FieldGet(field, localDe=0, farrayPtr=q, _RC)
+      end do
+
+      _RETURN(_SUCCESS)
+   end subroutine get_chem_updated_q
 
    subroutine INTERP_NO_EXTRAP(OY, OX, IY, IX)
 
