@@ -110,6 +110,7 @@ module GEOS_PChemGridCompMod
 
    use ESMF
    use MAPL
+   use mapl_TimeInterpolation_mod, only: MAPL_ClimInterpFac ! not re-exported by MAPL
    use gFTL2_StringVector, only: StringVector
    use Chem_RegistryMod
    use netcdf
@@ -162,6 +163,10 @@ module GEOS_PChemGridCompMod
 
    ! Name under which T_Pchem_STATE is attached to the component as a private state
    character(*), parameter :: PRIVATE_STATE = 'Pchem_state'
+
+   ! MAPL2's MAPL_UNDEF (MAPL3's is -huge). TROPP is tested against it, since its
+   ! undefined points carry MAPL2's value (inputs converted from MAPL2; as Moist).
+   real, parameter :: MAPL2_UNDEF = 1.0e15
 
 contains
 
@@ -704,16 +709,12 @@ contains
 
       ! Local derived types
 
-      type(MAPL_MetaComp), pointer :: MAPL
       type(ESMF_State) :: INTERNAL
       type(T_Pchem_STATE), pointer :: PCHEM_state
-      type(Pchem_WRAP) :: wrap
-      type(MAPL_SunOrbit) :: ORBIT
       type(ESMF_Time) :: currTime, dummyTIME
       type(ESMF_Alarm) :: PCHEM_ALARM
-      type(ESMF_Alarm) :: RUN_ALARM
-      type(ESMF_TimeInterval) :: RingInterval
       type(ESMF_VM) :: VM
+      type(ESMF_Grid) :: grid
 
       ! Local scalars
 
@@ -726,7 +727,7 @@ contains
       real :: FAC
       real :: DT
 
-      character(len=ESMF_MAXSTR) :: PCHEMFILE
+      character(len=:), allocatable :: PCHEMFILE
       character(len=ESMF_MAXSTR) :: FieldName
 
       ! pointers to import
@@ -769,10 +770,13 @@ contains
       real, allocatable :: WRK(:, :)
       real, allocatable :: WGT(:, :)
 
-      ! scratch pointers
+      ! grid coordinates (radians)
 
-      real, pointer :: LATS(:, :)
-      real, pointer :: LONS(:, :)
+      real, allocatable :: LATS(:, :)
+      real, allocatable :: LONS(:, :)
+
+      ! scratch for the edge-field bounds remap
+      real, pointer, contiguous, dimension(:, :, :) :: p3d
 
       ! There are 2.69E+20 molecules per Dobson
       ! ----------------------------------------
@@ -782,9 +786,8 @@ contains
       type(ESMF_Time) :: midMonth
       type(ESMF_TimeInterval) :: oneMonth
 
-      character(len=ESMF_MAXSTR) :: providerName
+      character(len=:), allocatable :: providerName
       logical :: Doing_RATs
-      real(kind=ESMF_KIND_R8) :: dt_r8
 
       logical :: USE_H2O_ProdLoss
       integer :: H2O_ProdLoss
@@ -800,59 +803,43 @@ contains
       call ESMF_GridCompGet(GC, NAME=COMP_NAME, VM=VM, _RC)
       IAm = trim(COMP_NAME) // "::Run"
 
-      ! Retrieve the pointer to the generic state
-      !------------------------------------------
-
-      call MAPL_GetObjectFromGC(GC, MAPL, _RC)
-
       ! Start timer
       !------------
 
-      call MAPL_TimerOn(MAPL, "TOTAL")
-      call MAPL_TimerOn(MAPL, "RUN")
+      call MAPL_GridCompTimerStart(GC, "TOTAL", _RC)
+      call MAPL_GridCompTimerStart(GC, "RUN", _RC)
 
-      ! Get RUN_ALARM from MAPL
-      !------------------------
+      ! The time step. MAPL2 took it from the run alarm's ring interval; MAPL3 runs
+      ! PCHEM on its own clock, whose time step is that interval.
+      ! ----------------------------------------------------------------------------
 
-      call MAPL_Get(MAPL, RUNALARM=RUN_ALARM, _RC)
-
-      ! Get the time step from the RUN_ALARM
-      ! ------------------------------------
-
-      call ESMF_AlarmGet(RUN_ALARM, RingInterval=RingInterval, _RC)
-      call ESMF_TimeIntervalGet(RingInterval, s_r8=dt_r8, _RC)
-
-      DT = real(dt_r8)
+      call MAPL_ClockGet(CLOCK, dt=DT, _RC)
 
       ! Retrieve the pointer to the private internal state
       !---------------------------------------------------
 
-      call ESMF_UserCompGetInternalState(GC, 'Pchem_state', wrap, _RC)
+      _GET_NAMED_PRIVATE_STATE(GC, T_Pchem_STATE, PRIVATE_STATE, PCHEM_state)
 
-      PCHEM_state => wrap%PTR
+      ! Get parameters from generic state (MAPL2: MAPL_Get(MAPL, IM=, JM=, LM=,
+      ! LONS=, LATS=, ORBIT=, INTERNAL_ESMF_STATE=)).
+      !------------------------------------------------------------------------
 
-      ! Get parameters from generic state.
-      !-----------------------------------
-
-      call MAPL_Get(MAPL, &
-           IM=IM, JM=JM, LM=LM, &
-           LONS=LONS, &
-           LATS=LATS, &
-           ORBIT=ORBIT, &
-           INTERNAL_ESMF_STATE=INTERNAL, &
-           _RC)
+      call MAPL_GridCompGet(GC, num_levels=LM, grid=grid, _RC)
+      call MAPL_GridGet(grid, IM=IM, JM=JM, _RC)
+      call MAPL_GridGetCoordinates(grid, longitudes=LONS, latitudes=LATS, _RC)
+      call MAPL_GridCompGetInternalState(GC, INTERNAL, _RC)
 
       ! Time
       !-----
       call ESMF_ClockGet(CLOCK, currTime=currTime, _RC)
 
-      call MAPL_GetResource(MAPL, H2O_ProdLoss, 'H2O_ProdLoss:', default=0, _RC)
+      call MAPL_GridCompGetResource(GC, 'H2O_ProdLoss', H2O_ProdLoss, default=0, _RC)
 
       USE_H2O_ProdLoss = H2O_ProdLoss /= 0
 
       ! Is PCHEM the RATs provider?
       ! ---------------------------
-      call MAPL_GetResource(MAPL, providerName, Label="RATS_PROVIDER:", default="PCHEM", _RC)
+      call MAPL_GridCompGetResource(GC, 'RATS_PROVIDER', providerName, default='PCHEM', _RC)
 
       if (providerName == "PCHEM") then
          Doing_RATs = .true.
@@ -921,9 +908,9 @@ contains
 
             call ESMF_AlarmRingerOff(PCHEM_ALARM, _RC)
 
-            call MAPL_TimerOff(MAPL, "RUN")
-            call MAPL_TimerOn(MAPL, "-Read Species")
-            call MAPL_GetResource(MAPL, PCHEMFILE, 'pchem_clim:', default='pchem_clim.dat', _RC)
+            call MAPL_GridCompTimerStop(GC, "RUN", _RC)
+            call MAPL_GridCompTimerStart(GC, "-Read Species", _RC)
+            call MAPL_GridCompGetResource(GC, 'pchem_clim', PCHEMFILE, default='pchem_clim.dat', _RC)
 
             call ESMF_VMGet(VM, mpiCommunicator=comm, _RC)
 
@@ -1021,8 +1008,8 @@ contains
                _VERIFY(STATUS)
             end if
 
-            call MAPL_TimerOff(MAPL, "-Read Species")
-            call MAPL_TimerOn(MAPL, "RUN")
+            call MAPL_GridCompTimerStop(GC, "-Read Species", _RC)
+            call MAPL_GridCompTimerStart(GC, "RUN", _RC)
 
             call ESMF_TimeIntervalSet(oneMonth, MM=1, _RC)
             call ESMF_TimeGet(currTime, midMonth=midMonth, _RC)
@@ -1038,7 +1025,7 @@ contains
 #ifdef DEBUG
             if (MAPL_AM_I_ROOT()) then
                print*, 'Next ring time for SPECIES Alarm is'
-               call ESMF_TimePrint(midMonth, "string", RC)
+               call ESMF_TimePrint(midMonth, options="string", _RC)
             end if
 #endif
 
@@ -1058,20 +1045,22 @@ contains
          ! Obtain GEOS5 mid-layer pressures from layer edge pressures (Pa).
          !-----------------------------------------------------------------
 
-         call MAPL_GetPointer(IMPORT, TROPP, 'TROPP', _RC)
-         call MAPL_GetPointer(IMPORT, PLE, 'PLE', _RC)
+         call MAPL_StateGetPointer(IMPORT, TROPP, 'TROPP', _RC)
+         call MAPL_StateGetPointer(IMPORT, PLE, 'PLE', _RC)
+         ! MAPL3 edge pointers are 1-based; this code indexes PLE from 0 (as MAPL2)
+         p3d => PLE; PLE(1:IM, 1:JM, 0:LM) => p3d
 
          PL = 0.5 * (PLE(:, :, 0:LM - 1) + PLE(:, :, 1:LM))
 
          ! Update
          !-------
 
-         call UPDATE(PCHEM_state%CH4, 'CH4', CH4) ! CH4=   1.75e-6
-         call UPDATE(PCHEM_state%N2O, 'N2O', N2O) ! N2O=   0.28e-6
-         call UPDATE(PCHEM_state%CFC11, 'CFC11', CFC11) ! CFC11= 0.30e-9
-         call UPDATE(PCHEM_state%CFC12, 'CFC12', CFC12) ! CFC12= 0.50e-9
-         call UPDATE(PCHEM_state%HCFC22, 'HCFC22', HCFC22) ! HCFC22= 0.20e-9
-         call UPDATE(PCHEM_state%OX, 'OX', OX)
+         call UPDATE(PCHEM_state%CH4, 'CH4', CH4, _RC) ! CH4=   1.75e-6
+         call UPDATE(PCHEM_state%N2O, 'N2O', N2O, _RC) ! N2O=   0.28e-6
+         call UPDATE(PCHEM_state%CFC11, 'CFC11', CFC11, _RC) ! CFC11= 0.30e-9
+         call UPDATE(PCHEM_state%CFC12, 'CFC12', CFC12, _RC) ! CFC12= 0.50e-9
+         call UPDATE(PCHEM_state%HCFC22, 'HCFC22', HCFC22, _RC) ! HCFC22= 0.20e-9
+         call UPDATE(PCHEM_state%OX, 'OX', OX, _RC)
 
          ! Water
          !------
@@ -1082,9 +1071,9 @@ contains
          if (associated(H2O)) then
 
             if (USE_H2O_ProdLoss) then
-               call UPDATE_H2O_PL('H2O', H2O)
+               call UPDATE_H2O_PL('H2O', H2O, _RC)
             else
-               call UPDATE(PCHEM_state%H2O, 'H2O', H2O)
+               call UPDATE(PCHEM_state%H2O, 'H2O', H2O, _RC)
             end if
 
          end if
@@ -1092,10 +1081,10 @@ contains
          ! Ozone
          !------
 
-         call MAPL_GetPointer(EXPORT, O3, 'O3', _RC)
-         call MAPL_GetPointer(EXPORT, O3PPMV, 'O3PPMV', _RC)
-         call MAPL_GetPointer(EXPORT, TO3, 'TO3', _RC)
-         call MAPL_GetPointer(EXPORT, TTO3, 'TTO3', _RC)
+         call MAPL_StateGetPointer(EXPORT, O3, 'O3', _RC)
+         call MAPL_StateGetPointer(EXPORT, O3PPMV, 'O3PPMV', _RC)
+         call MAPL_StateGetPointer(EXPORT, TO3, 'TO3', _RC)
+         call MAPL_StateGetPointer(EXPORT, TTO3, 'TTO3', _RC)
 
          if (associated(O3) .or. associated(O3PPMV)) then
 
@@ -1105,7 +1094,7 @@ contains
             allocate(WGT(IM, JM), _STAT)
 
             call MAPL_SunGetInsolation(LONS, LATS, &
-                 ORBIT, ZTH, O3VMR, CLOCK=CLOCK, & ! I dont need SLR, but it is not optional.
+                 PCHEM_state%orbit, ZTH, O3VMR, CLOCK=CLOCK, & ! I dont need SLR, but it is not optional.
                  _RC)
 
             if (associated(TO3)) TO3 = 0.00
@@ -1151,7 +1140,8 @@ contains
             end do
 
             if (associated(TTO3)) then
-               where (TROPP == MAPL_Undef) TTO3 = MAPL_Undef
+               ! TROPP's undefined value is MAPL2's (MAPL2_UNDEF); TTO3 gets MAPL3's
+               where (TROPP == MAPL2_UNDEF) TTO3 = MAPL_UNDEF
             end if
 
             deallocate(ZTH)
@@ -1166,7 +1156,7 @@ contains
       ! Age of air
       !-----------
 
-      call MAPL_GetPointer(INTERNAL, AOA, 'AOA', _RC)
+      call MAPL_StateGetPointer(INTERNAL, AOA, 'AOA', _RC)
 
       AOA = AOA + (DT / 86400.0)
       AOA(:, :, LM) = 0.0
@@ -1194,8 +1184,8 @@ contains
       ! Stop timer
       !-----------
 
-      call MAPL_TimerOff(MAPL, "RUN")
-      call MAPL_TimerOff(MAPL, "TOTAL")
+      call MAPL_GridCompTimerStop(GC, "RUN", _RC)
+      call MAPL_GridCompTimerStop(GC, "TOTAL", _RC)
 
       !  All done
       !-----------
@@ -1204,11 +1194,14 @@ contains
 
    contains
 
-      subroutine UPDATE(NN, NAME, XX)
+      ! rc added in MAPL3 (MAPL2's macros set the host's RC and returned from here
+      ! only, so Run went on after a failure)
+      subroutine UPDATE(NN, NAME, XX, rc)
 
          integer, intent(in) :: NN
          character(len=*), intent(in) :: NAME
          real, pointer :: XX(:, :, :)
+         integer, intent(out) :: rc
 
          real, pointer, dimension(:, :, :) :: XX_PROD
          real, pointer, dimension(:, :, :) :: XX_LOSS
@@ -1222,21 +1215,22 @@ contains
          real :: TROPP_OFFSET, strat_frac, FRAC, TAU_LOCAL
          real, allocatable, dimension(:, :) :: PCRIT_LOCAL
          real, pointer, dimension(:, :) :: PCRIT_PTR
+         integer :: status
 
          if (trim(NAME) == "H2O") then
             ! XX is the subscriber's Q from TRCHEM (get_chem_updated_q)
             _ASSERT(associated(XX), 'Q from TRCHEM is not associated')
          else
-            call MAPL_GetPointer(INTERNAL, XX, NAME, _RC)
+            call MAPL_StateGetPointer(INTERNAL, XX, NAME, _RC)
             _ASSERT(associated(XX), 'internal '//trim(NAME)//' is not allocated')
-            call MAPL_GetResource(MAPL, VALUE, Label=trim(NAME) // "_FIXED_VALUE:", default=-1., _RC)
+            call MAPL_GridCompGetResource(GC, trim(NAME) // '_FIXED_VALUE', VALUE, default=-1., _RC)
             if (VALUE >= 0.0) then
                XX = VALUE
-               return
+               _RETURN(_SUCCESS)
             end if
          end if
 
-         call MAPL_GetResource(MAPL, TAU, Label=trim(NAME) // "_RELAXTIME:", default=0.0, _RC)
+         call MAPL_GridCompGetResource(GC, trim(NAME) // '_RELAXTIME', TAU, default=0.0, _RC)
 
          ! If there are multiple climYears, we are not allowing production and loss.
          ! -------------------------------------------------------------------------
@@ -1248,8 +1242,8 @@ contains
             _FAIL('PCHEM cannot run in P & L mode ('//trim(NAME)//'_RELAXTIME <= 0) with pchem_clim_years > 1')
          end if
 
-         call MAPL_GetPointer(EXPORT, XX_PROD, trim(NAME) // '_PROD', _RC)
-         call MAPL_GetPointer(EXPORT, XX_LOSS, trim(NAME) // '_LOSS', _RC)
+         call MAPL_StateGetPointer(EXPORT, XX_PROD, trim(NAME) // '_PROD', _RC)
+         call MAPL_StateGetPointer(EXPORT, XX_LOSS, trim(NAME) // '_LOSS', _RC)
 
          if (TAU <= 0.0) then ! By convention this is the prod(index 1) and loss(index 2) case
 
@@ -1286,16 +1280,16 @@ contains
 
             if (trim(NAME) == "H2O") then
                if (LM == 72) then
-                  call MAPL_GetResource(MAPL, DELP, Label=trim(NAME) // "_DELP:", default=5000., _RC)
+                  call MAPL_GridCompGetResource(GC, trim(NAME) // '_DELP', DELP, default=5000., _RC)
                else
-                  call MAPL_GetResource(MAPL, DELP, Label=trim(NAME) // "_DELP:", default=2000., _RC)
+                  call MAPL_GridCompGetResource(GC, trim(NAME) // '_DELP', DELP, default=2000., _RC)
                end if
                DELP = MAX(DELP, 1.e-16) ! avoid division by zero
                if (DELP == 5000.0) then
                   ! Legacy Jason Configuration
-                  call MAPL_GetResource(MAPL, PCRIT, Label=trim(NAME) // "_PCRIT:", default=20000., _RC)
+                  call MAPL_GridCompGetResource(GC, trim(NAME) // '_PCRIT', PCRIT, default=20000., _RC)
                   allocate(WRK(IM, JM), _STAT)
-                  where (TROPP == MAPL_Undef)
+                  where (TROPP == MAPL2_UNDEF)
                      WRK = PCRIT
                      elsewhere
                      WRK = TROPP
@@ -1310,9 +1304,9 @@ contains
                   ! BRANCH 2: VECTORIZED COMPROMISE CONFIGURATION
                   ! Functions exactly like Branch 1 but uses custom PCRIT and DELP values.
                   ! -------------------------------------------------------------------
-                  call MAPL_GetResource(MAPL, PCRIT, Label=trim(NAME) // "_PCRIT:", default=10000., _RC)
+                  call MAPL_GridCompGetResource(GC, trim(NAME) // '_PCRIT', PCRIT, default=10000., _RC)
                   allocate(WRK(IM, JM), _STAT)
-                  where (TROPP == MAPL_Undef)
+                  where (TROPP == MAPL2_UNDEF)
                      WRK = PCRIT
                      elsewhere
                      WRK = TROPP
@@ -1326,29 +1320,28 @@ contains
                end if
             elseif (trim(NAME) == "OX") then
                if (LM == 72) then
-                  call MAPL_GetResource(MAPL, DELP, Label=trim(NAME) // "_DELP:", default=5000., _RC)
+                  call MAPL_GridCompGetResource(GC, trim(NAME) // '_DELP', DELP, default=5000., _RC)
                else
-                  call MAPL_GetResource(MAPL, DELP, Label=trim(NAME) // "_DELP:", default=2000., _RC)
+                  call MAPL_GridCompGetResource(GC, trim(NAME) // '_DELP', DELP, default=2000., _RC)
                end if
                DELP = MAX(DELP, 1.e-16) ! avoid division by zero
                if (DELP == 5000.0) then
                   ! Legacy Jason Configuration
-                  call MAPL_GetResource(MAPL, PCRIT, Label=trim(NAME) // "_PCRIT:", default=1.e+16, _RC)
+                  call MAPL_GridCompGetResource(GC, trim(NAME) // '_PCRIT', PCRIT, default=1.e+16, _RC)
                   LOSS_INT = (1. / TAU) * MAX(MIN((PCRIT - PL) / DELP, 1.0), 0.0)
                else
-                  call MAPL_GetResource(MAPL, TROPP_OFFSET, Label=trim(NAME) // "_TROPP_OFFSET:", default=0.25, &
-                       _RC)
+                  call MAPL_GridCompGetResource(GC, trim(NAME) // '_TROPP_OFFSET', TROPP_OFFSET, default=0.25, _RC)
 
                   allocate(PCRIT_LOCAL(IM, JM), _STAT)
 
                   ! 1. Vectorized boundary array setup using native 2D array syntax
-                  where (TROPP == MAPL_Undef)
+                  where (TROPP == MAPL2_UNDEF)
                      PCRIT_LOCAL = 7500.0
                      elsewhere
                      PCRIT_LOCAL = MIN(25000.0, MAX(7500.0, TROPP * TROPP_OFFSET))
                   end where
 
-                  call MAPL_GetPointer(EXPORT, PCRIT_PTR, trim(NAME) // "_PCRIT", _RC)
+                  call MAPL_StateGetPointer(EXPORT, PCRIT_PTR, trim(NAME) // "_PCRIT", _RC)
                   if (associated(PCRIT_PTR)) PCRIT_PTR = PCRIT_LOCAL
 
                   ! 2. Vectorized vertical loop level processing
@@ -1364,9 +1357,9 @@ contains
                end if
             else
                ! relaxed by TAU everywhere
-               call MAPL_GetResource(MAPL, DELP, Label=trim(NAME) // "_DELP:", default=5000., _RC)
+               call MAPL_GridCompGetResource(GC, trim(NAME) // '_DELP', DELP, default=5000., _RC)
                DELP = MAX(DELP, 1.e-16) ! avoid division by zero
-               call MAPL_GetResource(MAPL, PCRIT, Label=trim(NAME) // "_PCRIT:", default=1.e+16, _RC)
+               call MAPL_GridCompGetResource(GC, trim(NAME) // '_PCRIT', PCRIT, default=1.e+16, _RC)
                LOSS_INT = (1. / TAU) * MAX(MIN((PCRIT - PL) / DELP, 1.0), 0.0)
             end if
 
@@ -1380,22 +1373,24 @@ contains
          if (associated(XX_LOSS)) XX_LOSS = -LOSS_INT * XX
 
          if (trim(NAME) == 'OX') then
-            call MAPL_GetPointer(EXPORT, OX_TEND, 'OX_TEND', _RC)
+            call MAPL_StateGetPointer(EXPORT, OX_TEND, 'OX_TEND', _RC)
             if (associated(OX_TEND)) OX_TEND = (PROD_INT - LOSS_INT * XX)
          end if
 
          if (trim(NAME) == 'H2O') then
-            call MAPL_GetPointer(EXPORT, H2O_TEND, 'H2O_TEND', _RC)
+            call MAPL_StateGetPointer(EXPORT, H2O_TEND, 'H2O_TEND', _RC)
             if (associated(H2O_TEND)) H2O_TEND = (PROD_INT - LOSS_INT * XX)
          end if
 
-         return
+         _RETURN(_SUCCESS)
       end subroutine UPDATE
 
-      subroutine UPDATE_H2O_PL(NAME, XX)
+      ! rc added in MAPL3, as for UPDATE
+      subroutine UPDATE_H2O_PL(NAME, XX, rc)
 
          character(len=*), intent(in) :: NAME
          real, pointer :: XX(:, :, :)
+         integer, intent(out) :: rc
 
          real, pointer, dimension(:, :, :) :: XX_PROD
          real, pointer, dimension(:, :, :) :: XX_LOSS
@@ -1409,14 +1404,15 @@ contains
          real :: TROPP_OFFSET
          real, allocatable, dimension(:, :) :: PCRIT_LOCAL, DELP_LOCAL
          real, pointer, dimension(:, :) :: PCRIT_PTR
+         integer :: status
 
          ! XX is the subscriber's Q from TRCHEM (get_chem_updated_q)
          _ASSERT(associated(XX), 'Q from TRCHEM is not associated')
 
-         call MAPL_GetResource(MAPL, TAU, Label=trim(NAME) // "_RELAXTIME:", default=0.0, _RC)
+         call MAPL_GridCompGetResource(GC, trim(NAME) // '_RELAXTIME', TAU, default=0.0, _RC)
 
-         call MAPL_GetPointer(EXPORT, XX_PROD, trim(NAME) // '_PROD', _RC)
-         call MAPL_GetPointer(EXPORT, XX_LOSS, trim(NAME) // '_LOSS', _RC)
+         call MAPL_StateGetPointer(EXPORT, XX_PROD, trim(NAME) // '_PROD', _RC)
+         call MAPL_StateGetPointer(EXPORT, XX_LOSS, trim(NAME) // '_LOSS', _RC)
 
          PROD1 = PCHEM_state%H2OprRate(:, :, 1) * FAC + PCHEM_state%H2OprRate(:, :, 2) * (1. - FAC)
          LOSS1 = PCHEM_state%H2OlsRate(:, :, 1) * FAC + PCHEM_state%H2OlsRate(:, :, 2) * (1. - FAC)
@@ -1433,17 +1429,17 @@ contains
          end do
 
          if (LM == 72) then
-            call MAPL_GetResource(MAPL, DELP, Label=trim(NAME) // "_DELP:", default=5000., _RC)
-            call MAPL_GetResource(MAPL, PCRIT, Label=trim(NAME) // "_PCRIT:", default=20000., _RC)
+            call MAPL_GridCompGetResource(GC, trim(NAME) // '_DELP', DELP, default=5000., _RC)
+            call MAPL_GridCompGetResource(GC, trim(NAME) // '_PCRIT', PCRIT, default=20000., _RC)
          else
-            call MAPL_GetResource(MAPL, DELP, Label=trim(NAME) // "_DELP:", default=2000., _RC)
-            call MAPL_GetResource(MAPL, PCRIT, Label=trim(NAME) // "_PCRIT:", default=10000., _RC)
+            call MAPL_GridCompGetResource(GC, trim(NAME) // '_DELP', DELP, default=2000., _RC)
+            call MAPL_GridCompGetResource(GC, trim(NAME) // '_PCRIT', PCRIT, default=10000., _RC)
          end if
          DELP = MAX(DELP, 1.e-16) ! avoid division by zero
          ! Allocate working array for tropopause pressure
          allocate(WRK(IM, JM), _STAT)
          ! Set tropopause pressure, using PCRIT where undefined
-         where (TROPP == MAPL_Undef)
+         where (TROPP == MAPL2_UNDEF)
             WRK = PCRIT
             elsewhere
             WRK = TROPP
@@ -1453,7 +1449,7 @@ contains
             WRK = MIN(WRK, PCRIT, 10000.0)
          end if
          ! Optional: Export the effective critical pressure for diagnostics
-         call MAPL_GetPointer(EXPORT, PCRIT_PTR, trim(NAME) // "_PCRIT", _RC)
+         call MAPL_StateGetPointer(EXPORT, PCRIT_PTR, trim(NAME) // "_PCRIT", _RC)
          if (associated(PCRIT_PTR)) PCRIT_PTR = WRK
          ! ============================================================
          ! Create smooth vertical transition factor
@@ -1474,11 +1470,11 @@ contains
          if (associated(XX_LOSS)) XX_LOSS = -LOSS_INT * XX
 
          if (trim(NAME) == 'H2O') then
-            call MAPL_GetPointer(EXPORT, H2O_TEND, 'H2O_TEND', _RC)
+            call MAPL_StateGetPointer(EXPORT, H2O_TEND, 'H2O_TEND', _RC)
             if (associated(H2O_TEND)) H2O_TEND = (PROD_INT - LOSS_INT * XX)
          end if
 
-         return
+         _RETURN(_SUCCESS)
       end subroutine UPDATE_H2O_PL
 
    end subroutine Run
@@ -1511,12 +1507,11 @@ contains
 
       ! Local derived type aliases
 
-      type(MAPL_MetaComp), pointer :: MAPL
       type(ESMF_State) :: INTERNAL
-      type(MAPL_SunOrbit) :: ORBIT
+      type(T_Pchem_STATE), pointer :: PCHEM_state
       type(ESMF_TimeInterval) :: DELT
-      real, pointer, dimension(:, :) :: LONS
-      real, pointer, dimension(:, :) :: LATS
+      real, allocatable, dimension(:, :) :: LONS
+      real, allocatable, dimension(:, :) :: LATS
       real, allocatable, dimension(:, :) :: ZTH, SLR, ZTHN
 
       real, parameter :: czaLimit = 1.0e-5
@@ -1542,26 +1537,23 @@ contains
          print *, 'Now running ', trim(IAm)
       end if
 
-      ! Retrieve the pointer to the state
-      !----------------------------------
+      ! Retrieve the pointer to the private state (for the orbit)
+      !----------------------------------------------------------
 
-      call MAPL_GetObjectFromGC(GC, MAPL, _RC)
+      _GET_NAMED_PRIVATE_STATE(GC, T_Pchem_STATE, PRIVATE_STATE, PCHEM_state)
 
       ! Local aliases to the state, grid, and configuration
       ! ---------------------------------------------------
 
-      !  call MAPL_TimerOn(MAPL,"TOTAL")
+      !  call MAPL_GridCompTimerStart(GC, "TOTAL", _RC)
 
       ! Get parameters from generic state.
       !-----------------------------------
 
-      call MAPL_Get(MAPL, IM=IM, JM=JM, LM=LM, &
-           LONS=LONS, LATS=LATS, &
-           ORBIT=ORBIT, &
-           INTERNAL_ESMF_STATE=INTERNAL, &
-           _RC)
-
-      call ESMF_GridCompGet(GC, grid=grid, _RC)
+      call MAPL_GridCompGet(GC, num_levels=LM, grid=grid, _RC)
+      call MAPL_GridGet(grid, IM=IM, JM=JM, _RC)
+      call MAPL_GridGetCoordinates(grid, longitudes=LONS, latitudes=LATS, _RC)
+      call MAPL_GridCompGetInternalState(GC, INTERNAL, _RC)
 
       call ESMF_ClockGet(CLOCK, TIMESTEP=DELT, _RC)
 
@@ -1574,16 +1566,16 @@ contains
       end if
 #endif
 
-      call MAPL_GetResource(MAPL, SUNFLAG, 'SUN_FLAG:', default=0, _RC)
+      call MAPL_GridCompGetResource(GC, 'SUN_FLAG', SUNFLAG, default=0, _RC)
 
       !   Get pointers to import variables
       !   --------------------------------
-      call MAPL_GetPointer(IMPORT, do3, 'O3AINC', _RC)
-      call MAPL_GetPointer(IMPORT, PLE, 'PLE', _RC)
+      call MAPL_StateGetPointer(IMPORT, do3, 'O3AINC', _RC)
+      call MAPL_StateGetPointer(IMPORT, PLE, 'PLE', _RC)
 
       !   Get pointers to internal variables
       !   ----------------------------------
-      call MAPL_GetPointer(INTERNAL, OX, 'OX', _RC)
+      call MAPL_StateGetPointer(INTERNAL, OX, 'OX', _RC)
 
       allocate(ro3ox(IM, JM, LM), _STAT)
       allocate(PL(IM, JM, LM), _STAT)
@@ -1593,7 +1585,7 @@ contains
       allocate(SLR(IM, JM), _STAT)
 
       call MAPL_SunGetInsolation(LONS, LATS, &
-           ORBIT, ZTH, SLR, &
+           PCHEM_state%orbit, ZTH, SLR, &
       !                              INTV  = DELT,    &
            CLOCK=CLOCK, &
       !                              TIME  = SUNFLAG, &
@@ -1602,6 +1594,9 @@ contains
 
       ZTH = MAX(ZTH, 0.0)
       ro3ox = 1.0
+      ! PLE is 1-based here (MAPL3 edge pointer), so this is the mid-layer pressure.
+      ! MAPL2's PLE was 0-based (0:LM), so the same line read past its end.
+      ! TODO: issue to file for the MAPL2 out-of-bounds read (mapl3-porting-notes.md)
       PL = 0.5 * (PLE(:, :, 1:LM) + PLE(:, :, 2:LM + 1))
       do L = 1, LM
          where (PL(:, :, L) < 100.0 .and. ZTH > czaLimit)

@@ -1,6 +1,6 @@
 # GEOS_PChemGridComp MAPL3 porting plan
 
-Status (2026-11-30): steps 0 (code sync only; MAPL2 capture not done), 1 to 5 done, and the `TRCHEM` part of step 6 (D3), on branch `feature/pchakrab/merge-develop-pchem` (off `release/MAPL-v3`). D1 to D5 decided; D6 open. Not built yet.
+Status (2026-11-30): steps 0 (code sync only; MAPL2 capture not done) and 1 to 6 done, on branch `feature/pchakrab/merge-develop-pchem` (off `release/MAPL-v3`). D1 to D5 decided; D6 open. Not built yet.
 
 Derived from the Moist notes (`GEOSgcm_GridComp`: `GEOSagcm_GridComp/GEOSphysics_GridComp/GEOSmoist_GridComp/mapl3-porting-notes.md`, `mapl3-friendlies-to-services.md`), the Radiation notes (`@GEOSradiation_GridComp/mapl3-porting-notes.md` and those of `GEOSirrad_GridComp`, `GEOSsolar_GridComp`, `GEOSsatsim_GridComp`), the GOCART2G notes (`SU2G_GridComp`, `CA2G_GridComp`, `NI2G_GridComp`), the "Porting to MAPL3" rules in the `GEOSgcm_GridComp` `AGENTS.md`, and this repository's `docs/ARCHITECTURE.md`. Their general lessons are not repeated here.
 
@@ -78,7 +78,7 @@ Derived from the Moist notes (`GEOSgcm_GridComp`: `GEOSagcm_GridComp/GEOSphysics
 
 **Done (2026-11-30); not built.**
 - Signature per `I_SetServices`. Registry check first, as MAPL2; without `doing_PC` it destroys the registry and returns having registered nothing (MAPL2 called `MAPL_GenericSetServices` for the stubs).
-- `Run` registered as phase `run`; `AINC_UPDATE` as phase `ainc_update` when `ALLOW_PCHEM_AINC_UPDATE /= 0` (D5). The argument declarations of `Run` and `AINC_UPDATE` now match `I_Run` too (no `intent` on the ESMF arguments, non-optional `rc`), since they are registered here; their bodies are step 6.
+- `Run` registered as phase `run`; `AINC_UPDATE` as phase `ainc_update` when `ALLOW_PCHEM_AINC_UPDATE /= 0` (D5). The argument declarations of `Run` and `AINC_UPDATE` now match `I_Run` too (no `intent` on the ESMF arguments, non-optional `rc`), since they are registered here; their bodies were ported in step 6.
 - Resources via `MAPL_GridCompGetResource` without the colon (`ALLOW_PCHEM_AINC_UPDATE`, `ANALYSIS_OX_PROVIDER`, `RATS_PROVIDER`; strings allocatable).
 - Private state: `_SET_NAMED_PRIVATE_STATE(gc, T_Pchem_STATE, PRIVATE_STATE)` with `PRIVATE_STATE = 'Pchem_state'`; `Pchem_WRAP` removed (default initialisation of the allocated state replaces MAPL2's `PCHEM_state = DUMMY`). `T_Pchem_STATE` gains the orbit (step 5).
 - Friendlies (D4): per-species `<X>_SERVICES` lists (service names) replace `<X>_FRIENDLIES`, read with `MAPL_HConfigAsStringVector`, sorted into one service import each for `TRADV`, `TRDIFF`, `MTR` and `TRANA` after the internals; the `ANALYSIS_OX_PROVIDER` check is now "`OX_SERVICES` contains `TRANA`". Per-service lists are recommended instead and recorded as a `TODO`. All of it in `mapl3-friendlies-to-services.md`.
@@ -105,6 +105,18 @@ Derived from the Moist notes (`GEOSgcm_GridComp`: `GEOSagcm_GridComp/GEOSphysics
 - Water: per D3, replace `MAPL_VerifyFriendly` with "the `TRCHEM` bundle holds a field whose `standard_name` is `specific_humidity`", and update that field. **Done (2026-11-30)** (see D3).
 - `O3`/`O3PPMV`/`TO3`/`TTO3` and `<X>_PROD`/`_LOSS`/`_TEND` already guarded by `associated()`; MAPL3 does not allocate unrequested exports, which matches.
 - `AINC_UPDATE` per D5.
+
+**Done (2026-11-30); not built.**
+- Run: `MAPL_GetObjectFromGC`, `MAPL_Get` and the run alarm gone. `DT` from `MAPL_ClockGet(dt=)` (whole seconds, as MAPL2's `real(s_r8)` of the ring interval); `LM` and the grid from `MAPL_GridCompGet`, `IM`/`JM` from `MAPL_GridGet`, `LONS`/`LATS` (allocatable, radians) from `MAPL_GridGetCoordinates`, the internal state from `MAPL_GridCompGetInternalState`, the orbit from the private state (step 5). Timers `TOTAL`, `RUN`, `-Read Species` via `MAPL_GridCompTimerStart`/`Stop`, in MAPL2's order.
+- Resources via `MAPL_GridCompGetResource` without colons, including the per-species `<X>_FIXED_VALUE`, `_RELAXTIME`, `_DELP`, `_PCRIT`, `_TROPP_OFFSET` in `UPDATE` and `UPDATE_H2O_PL`; `MAPL_GetPointer` -> `MAPL_StateGetPointer`.
+- `PLE` remapped to `0:LM` through a `contiguous` scratch pointer (`p3d`, as Moist), since Run indexes it from 0.
+- `MAPL_ClimInterpFac` from `mapl_TimeInterpolation_mod` (not re-exported by `use MAPL`).
+- `TROPP` compared with a module `MAPL2_UNDEF = 1.0e15` (as Moist) in Run and both update routines (4 sites); `TTO3` is still filled with `MAPL_UNDEF` (MAPL3's value) where `TROPP` is undefined, so it differs from MAPL2 only at such points.
+- `UPDATE` and `UPDATE_H2O_PL` got an `rc` argument, checked at each call, and `_RETURN(_SUCCESS)` in place of `return`. In MAPL2 their macros set the host's `RC` and returned from the contained routine only, so Run went on and its final `RETURN_` overwrote the error; behaviour changes only in the failure path.
+- Climatology read, its `MPI_Bcast`s (`mpif.h`; `H2OprRate`/`H2OlsRate` still not broadcast, issues list), the mid-month alarm logic and the rewind check unchanged. `ESMF_TimePrint` under `DEBUG` gets `options=` and `_RC`.
+- `AINC_UPDATE`: same API replacements; orbit from the private state; `PLE` left 1-based, so `PLE(:,:,1:LM)` and `PLE(:,:,2:LM+1)` are the layer's edges (MAPL2 read past the end of its 0-based array; `TODO` in the code, issue to file).
+- `MAPL_GridGetCoordinates` is the call every ported component with coordinates uses (Solar, IRRAD, the Moist schemes GF, GFDL_1M, UW and BACM_1M, GWD, DynCore, SU2G, SS2G, CA2G); *Inferred* from their bit-for-bit regression cases (Solar's insolation uses latitude and longitude as PCHEM's ozone diagnostics do): it gives the same coordinates as MAPL2's `MAPL_Get(LATS=, LONS=)`. Values not compared directly.
+- Not checked: compilation; `ESMF_TimePrint`'s `options` keyword.
 
 ### 7. Build
 - `@GEOSchem_GridComp/CMakeLists.txt`: add `GEOSpchem_GridComp` to the directories built on this line (`Shared` already added for D2); the Chemistry parent block stays commented out.
