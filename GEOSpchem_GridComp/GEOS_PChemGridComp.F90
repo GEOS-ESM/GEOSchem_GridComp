@@ -111,7 +111,7 @@ module GEOS_PChemGridCompMod
 
    use ESMF
    use MAPL
-   use Chem_Mod
+   use Chem_RegistryMod
    use netcdf
 
    implicit none
