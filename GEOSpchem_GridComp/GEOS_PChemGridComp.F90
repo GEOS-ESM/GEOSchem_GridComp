@@ -1,6 +1,6 @@
 ! $Id$
 
-#include "MAPL_Generic.h"
+#include "MAPL.h"
 
 !=============================================================================
 
@@ -220,55 +220,46 @@ contains
       ! Get my name and set-up traceback handle
       ! ---------------------------------------
 
-      call ESMF_GridCompGet(GC, NAME=COMP_NAME, RC=STATUS)
-      VERIFY_(STATUS)
+      call ESMF_GridCompGet(GC, NAME=COMP_NAME, _RC)
       IAm = trim(COMP_NAME) // '::SetServices'
 
       !   Start by loading the Chem Registry
       !   ----------------------------------
       chemReg = Chem_RegistryCreate(STATUS)
-      VERIFY_(STATUS)
+      _VERIFY(STATUS)
 
       !   If not doing PChem, use GEOS Generic stubs from this point on
       !   -------------------------------------------------------------
       if (.not. chemReg%doing_PC) then
-         call MAPL_GenericSetServices(GC, RC=STATUS)
-         VERIFY_(STATUS)
-         call Chem_RegistryDestroy(chemReg, RC=STATUS)
-         VERIFY_(STATUS)
+         call MAPL_GenericSetServices(GC, _RC)
+         call Chem_RegistryDestroy(chemReg, _RC)
          if (MAPL_AM_I_ROOT()) &
               print *, trim(IAm) // ': not ACTIVE, defaulting to GG stubs...'
-         RETURN_(ESMF_SUCCESS)
+         _RETURN(_SUCCESS)
       end if
 
       ! Get the configuration
       ! ---------------------
 
-      call ESMF_GridCompGet(GC, CONFIG=CF, RC=STATUS)
-      VERIFY_(STATUS)
+      call ESMF_GridCompGet(GC, CONFIG=CF, _RC)
 
-      call ESMF_ConfigGetAttribute(CF, IO3AINC, Label='ALLOW_PCHEM_AINC_UPDATE:', default=0, RC=STATUS)
-      VERIFY_(STATUS)
+      call ESMF_ConfigGetAttribute(CF, IO3AINC, Label='ALLOW_PCHEM_AINC_UPDATE:', default=0, _RC)
 
       ! Set the Initialize and Run entry point
       ! --------------------------------------
 
-      call MAPL_GridCompSetEntryPoint(GC, ESMF_METHOD_INITIALIZE, Initialize, RC=STATUS)
-      VERIFY_(STATUS)
+      call MAPL_GridCompSetEntryPoint(GC, ESMF_METHOD_INITIALIZE, Initialize, _RC)
 
-      call MAPL_GridCompSetEntryPoint(GC, ESMF_METHOD_RUN, Run, RC=STATUS)
-      VERIFY_(STATUS)
+      call MAPL_GridCompSetEntryPoint(GC, ESMF_METHOD_RUN, Run, _RC)
 
       if (IO3AINC/=0) then
-         call MAPL_GridCompSetEntryPoint(GC, ESMF_METHOD_RUN, AINC_UPDATE, RC=STATUS)
-         VERIFY_(STATUS)
+         call MAPL_GridCompSetEntryPoint(GC, ESMF_METHOD_RUN, AINC_UPDATE, _RC)
       end if
 
       ! Allocate this instance of the internal state and put it in wrapper.
       ! -------------------------------------------------------------------
 
-      allocate(PCHEM_state, stat=STATUS)
-      VERIFY_(STATUS)
+      allocate(PCHEM_state, _STAT)
 
       wrap%PTR => PCHEM_state
       PCHEM_state = DUMMY
@@ -276,8 +267,7 @@ contains
       ! Save pointer to the wrapped internal state in the GC
       ! ----------------------------------------------------
 
-      call ESMF_UserCompSetInternalState(GC, 'Pchem_state', wrap, STATUS)
-      VERIFY_(STATUS)
+      call ESMF_UserCompSetInternalState(GC, 'Pchem_state', wrap, _RC)
 
       ! Set the state variable specs.
       ! -----------------------------
@@ -286,38 +276,31 @@ contains
 
       call ESMF_ConfigGetAttribute(CF, OXFRIENDLY, Label='OX_FRIENDLIES:',&
            default=FRIENDLIES,&
-           RC=STATUS)
-      VERIFY_(STATUS)
+           _RC)
 
       call ESMF_ConfigGetAttribute(CF, N2OFRIENDLY, Label='N2O_FRIENDLIES:',&
            default=FRIENDLIES,&
-           RC=STATUS)
-      VERIFY_(STATUS)
+           _RC)
 
       call ESMF_ConfigGetAttribute(CF, CFC11FRIENDLY, Label='CFC11_FRIENDLIES:',&
            default=FRIENDLIES,&
-           RC=STATUS)
-      VERIFY_(STATUS)
+           _RC)
 
       call ESMF_ConfigGetAttribute(CF, CFC12FRIENDLY, Label='CFC12_FRIENDLIES:',&
            default=FRIENDLIES,&
-           RC=STATUS)
-      VERIFY_(STATUS)
+           _RC)
 
       call ESMF_ConfigGetAttribute(CF, HCFC22FRIENDLY, Label='HCFC22_FRIENDLIES:',&
            default=FRIENDLIES,&
-           RC=STATUS)
-      VERIFY_(STATUS)
+           _RC)
 
       call ESMF_ConfigGetAttribute(CF, CH4FRIENDLY, Label='CH4_FRIENDLIES:',&
            default=FRIENDLIES,&
-           RC=STATUS)
-      VERIFY_(STATUS)
+           _RC)
 
       call ESMF_ConfigGetAttribute(CF, AOAFRIENDLY, Label='AOA_FRIENDLIES:',&
            default=FRIENDLIES,&
-           RC=STATUS)
-      VERIFY_(STATUS)
+           _RC)
 
       !BOS
 
@@ -329,8 +312,7 @@ contains
            UNITS='Pa', &
            DIMS=MAPL_DimsHorzVert, &
            VLOCATION=MAPL_VLocationEdge, &
-           RC=STATUS)
-      VERIFY_(STATUS)
+           _RC)
 
       call MAPL_AddImportSpec(GC, &
            SHORT_NAME='Q', &
@@ -338,8 +320,7 @@ contains
            UNITS='kg kg-1', &
            DIMS=MAPL_DimsHorzVert, &
            VLOCATION=MAPL_VLocationCenter, &
-           RC=STATUS)
-      VERIFY_(STATUS)
+           _RC)
 
       call MAPL_AddImportSpec(GC, &
            SHORT_NAME='TROPP', &
@@ -347,8 +328,7 @@ contains
            UNITS='Pa', &
            DIMS=MAPL_DimsHorzOnly, &
            VLOCATION=MAPL_VLocationNone, &
-           RC=STATUS)
-      VERIFY_(STATUS)
+           _RC)
 
       if (IO3AINC /=0) then
          ! The following import is only for offline purposes
@@ -362,8 +342,7 @@ contains
               UNITS='kg kg-1', &
               default=0.0, &
               DIMS=MAPL_DimsHorzVert, &
-              VLOCATION=MAPL_VLocationCenter, RC=STATUS)
-         VERIFY_(STATUS)
+              VLOCATION=MAPL_VLocationCenter, _RC)
       end if
 
       ! !INTERNAL STATE:
@@ -375,8 +354,7 @@ contains
       ! --------------------------------------------------------------------------
 
       call ESMF_ConfigGetAttribute(CF, providerName, default="PCHEM", &
-           Label="ANALYSIS_OX_PROVIDER:", RC=STATUS)
-      VERIFY_(STATUS)
+           Label="ANALYSIS_OX_PROVIDER:", _RC)
 
       if (providerName == "PCHEM" .and. (INDEX(OXFRIENDLY, "ANALYSIS") == 0)) then
          if (MAPL_AM_I_ROOT()) then
@@ -386,14 +364,13 @@ contains
             print *, "      You may also add other component if desired. Example: DYNAMICS:ANALYSIS."
             print *, " "
          end if
-         STATUS = 1
-         VERIFY_(STATUS)
+         _FAIL('OX_FRIENDLIES must include ANALYSIS when ANALYSIS_OX_PROVIDER is PCHEM')
       end if
 
       ! Add species to the internal state only if PCHEM is the RATS provider
       ! --------------------------------------------------------------------
       call ESMF_ConfigGetAttribute(CF, providerName, default="PCHEM", &
-           Label="RATS_PROVIDER:", RC=STATUS)
+           Label="RATS_PROVIDER:", _RC)
 
       if (providerName == "PCHEM") then
          Doing_RATs = .true.
@@ -410,8 +387,7 @@ contains
               FRIENDLYTO=OXFRIENDLY, &
               DIMS=MAPL_DimsHorzVert, &
               VLOCATION=MAPL_VLocationCenter, &
-              RC=STATUS)
-         VERIFY_(STATUS)
+              _RC)
 
          call MAPL_AddInternalSpec(GC, &
               SHORT_NAME='N2O', &
@@ -420,8 +396,7 @@ contains
               FRIENDLYTO=N2OFRIENDLY, &
               DIMS=MAPL_DimsHorzVert, &
               VLOCATION=MAPL_VLocationCenter, &
-              RC=STATUS)
-         VERIFY_(STATUS)
+              _RC)
 
          call MAPL_AddInternalSpec(GC, &
               SHORT_NAME='CFC11', &
@@ -430,8 +405,7 @@ contains
               FRIENDLYTO=CFC11FRIENDLY, &
               DIMS=MAPL_DimsHorzVert, &
               VLOCATION=MAPL_VLocationCenter, &
-              RC=STATUS)
-         VERIFY_(STATUS)
+              _RC)
 
          call MAPL_AddInternalSpec(GC, &
               SHORT_NAME='CFC12', &
@@ -440,8 +414,7 @@ contains
               FRIENDLYTO=CFC12FRIENDLY, &
               DIMS=MAPL_DimsHorzVert, &
               VLOCATION=MAPL_VLocationCenter, &
-              RC=STATUS)
-         VERIFY_(STATUS)
+              _RC)
 
          call MAPL_AddInternalSpec(GC, &
               SHORT_NAME='HCFC22', &
@@ -450,8 +423,7 @@ contains
               FRIENDLYTO=HCFC22FRIENDLY, &
               DIMS=MAPL_DimsHorzVert, &
               VLOCATION=MAPL_VLocationCenter, &
-              RC=STATUS)
-         VERIFY_(STATUS)
+              _RC)
 
          call MAPL_AddInternalSpec(GC, &
               SHORT_NAME='CH4', &
@@ -460,8 +432,7 @@ contains
               FRIENDLYTO=CH4FRIENDLY, &
               DIMS=MAPL_DimsHorzVert, &
               VLOCATION=MAPL_VLocationCenter, &
-              RC=STATUS)
-         VERIFY_(STATUS)
+              _RC)
 
       end if AddingRATS
 
@@ -472,8 +443,7 @@ contains
            FRIENDLYTO=AOAFRIENDLY, &
            DIMS=MAPL_DimsHorzVert, &
            VLOCATION=MAPL_VLocationCenter, &
-           RC=STATUS)
-      VERIFY_(STATUS)
+           _RC)
 
       ! !EXPORT STATE:
 
@@ -487,15 +457,14 @@ contains
               UNITS='mol mol-1 s-1', &
               DIMS=MAPL_DimsHorzVert, &
               VLOCATION=MAPL_VLocationCenter, &
-              RC=STATUS)
-         VERIFY_(STATUS)
+              _RC)
 
          call MAPL_AddExportSpec(GC, &
               SHORT_NAME='OX_PCRIT', &
               LONG_NAME='OX relaxation critical pressure', &
               UNITS='Pa', &
               DIMS=MAPL_DimsHorzOnly, &
-              RC=STATUS)
+              _RC)
 
          call MAPL_AddExportSpec(GC, &
               SHORT_NAME='H2O_TEND', &
@@ -503,15 +472,14 @@ contains
               UNITS='kg kg-1 s-1', &
               DIMS=MAPL_DimsHorzVert, &
               VLOCATION=MAPL_VLocationCenter, &
-              RC=STATUS)
-         VERIFY_(STATUS)
+              _RC)
 
          call MAPL_AddExportSpec(GC, &
               SHORT_NAME='H2O_PCRIT', &
               LONG_NAME='H2O relaxation critical pressure', &
               UNITS='Pa', &
               DIMS=MAPL_DimsHorzOnly, &
-              RC=STATUS)
+              _RC)
 
          call MAPL_AddExportSpec(GC, &
               SHORT_NAME='OX_PROD', &
@@ -519,8 +487,7 @@ contains
               UNITS='mol mol-1 s-1', &
               DIMS=MAPL_DimsHorzVert, &
               VLOCATION=MAPL_VLocationCenter, &
-              RC=STATUS)
-         VERIFY_(STATUS)
+              _RC)
 
          call MAPL_AddExportSpec(GC, &
               SHORT_NAME='OX_LOSS', &
@@ -528,8 +495,7 @@ contains
               UNITS='mol mol-1 s-1', &
               DIMS=MAPL_DimsHorzVert, &
               VLOCATION=MAPL_VLocationCenter, &
-              RC=STATUS)
-         VERIFY_(STATUS)
+              _RC)
 
          call MAPL_AddExportSpec(GC, &
               SHORT_NAME='N2O_PROD', &
@@ -537,8 +503,7 @@ contains
               UNITS='mol mol-1 s-1', &
               DIMS=MAPL_DimsHorzVert, &
               VLOCATION=MAPL_VLocationCenter, &
-              RC=STATUS)
-         VERIFY_(STATUS)
+              _RC)
 
          call MAPL_AddExportSpec(GC, &
               SHORT_NAME='N2O_LOSS', &
@@ -546,8 +511,7 @@ contains
               UNITS='mol mol-1 s-1', &
               DIMS=MAPL_DimsHorzVert, &
               VLOCATION=MAPL_VLocationCenter, &
-              RC=STATUS)
-         VERIFY_(STATUS)
+              _RC)
 
          call MAPL_AddExportSpec(GC, &
               SHORT_NAME='CFC11_PROD', &
@@ -555,8 +519,7 @@ contains
               UNITS='mol mol-1 s-1', &
               DIMS=MAPL_DimsHorzVert, &
               VLOCATION=MAPL_VLocationCenter, &
-              RC=STATUS)
-         VERIFY_(STATUS)
+              _RC)
 
          call MAPL_AddExportSpec(GC, &
               SHORT_NAME='CFC11_LOSS', &
@@ -564,8 +527,7 @@ contains
               UNITS='mol mol-1 s-1', &
               DIMS=MAPL_DimsHorzVert, &
               VLOCATION=MAPL_VLocationCenter, &
-              RC=STATUS)
-         VERIFY_(STATUS)
+              _RC)
 
          call MAPL_AddExportSpec(GC, &
               SHORT_NAME='CFC12_PROD', &
@@ -573,8 +535,7 @@ contains
               UNITS='mol mol-1 s-1', &
               DIMS=MAPL_DimsHorzVert, &
               VLOCATION=MAPL_VLocationCenter, &
-              RC=STATUS)
-         VERIFY_(STATUS)
+              _RC)
 
          call MAPL_AddExportSpec(GC, &
               SHORT_NAME='CFC12_LOSS', &
@@ -582,8 +543,7 @@ contains
               UNITS='mol mol-1 s-1', &
               DIMS=MAPL_DimsHorzVert, &
               VLOCATION=MAPL_VLocationCenter, &
-              RC=STATUS)
-         VERIFY_(STATUS)
+              _RC)
 
          call MAPL_AddExportSpec(GC, &
               SHORT_NAME='HCFC22_PROD', &
@@ -591,8 +551,7 @@ contains
               UNITS='mol mol-1 s-1', &
               DIMS=MAPL_DimsHorzVert, &
               VLOCATION=MAPL_VLocationCenter, &
-              RC=STATUS)
-         VERIFY_(STATUS)
+              _RC)
 
          call MAPL_AddExportSpec(GC, &
               SHORT_NAME='HCFC22_LOSS', &
@@ -600,8 +559,7 @@ contains
               UNITS='mol mol-1 s-1', &
               DIMS=MAPL_DimsHorzVert, &
               VLOCATION=MAPL_VLocationCenter, &
-              RC=STATUS)
-         VERIFY_(STATUS)
+              _RC)
 
          call MAPL_AddExportSpec(GC, &
               SHORT_NAME='CH4_PROD', &
@@ -609,8 +567,7 @@ contains
               UNITS='mol mol-1 s-1', &
               DIMS=MAPL_DimsHorzVert, &
               VLOCATION=MAPL_VLocationCenter, &
-              RC=STATUS)
-         VERIFY_(STATUS)
+              _RC)
 
          call MAPL_AddExportSpec(GC, &
               SHORT_NAME='CH4_LOSS', &
@@ -618,8 +575,7 @@ contains
               UNITS='mol mol-1 s-1', &
               DIMS=MAPL_DimsHorzVert, &
               VLOCATION=MAPL_VLocationCenter, &
-              RC=STATUS)
-         VERIFY_(STATUS)
+              _RC)
 
          call MAPL_AddExportSpec(GC, &
               SHORT_NAME='H2O_PROD', &
@@ -627,8 +583,7 @@ contains
               UNITS='s-1', &
               DIMS=MAPL_DimsHorzVert, &
               VLOCATION=MAPL_VLocationCenter, &
-              RC=STATUS)
-         VERIFY_(STATUS)
+              _RC)
 
          call MAPL_AddExportSpec(GC, &
               SHORT_NAME='H2O_LOSS', &
@@ -636,8 +591,7 @@ contains
               UNITS='s-1', &
               DIMS=MAPL_DimsHorzVert, &
               VLOCATION=MAPL_VLocationCenter, &
-              RC=STATUS)
-         VERIFY_(STATUS)
+              _RC)
 
          call MAPL_AddExportSpec(GC, &
               SHORT_NAME='O3', &
@@ -645,8 +599,7 @@ contains
               UNITS='kg kg-1', &
               DIMS=MAPL_DimsHorzVert, &
               VLOCATION=MAPL_VLocationCenter, &
-              RC=STATUS)
-         VERIFY_(STATUS)
+              _RC)
 
          call MAPL_AddExportSpec(GC, &
               SHORT_NAME='O3PPMV', &
@@ -654,8 +607,7 @@ contains
               UNITS='ppmv', &
               DIMS=MAPL_DimsHorzVert, &
               VLOCATION=MAPL_VLocationCenter, &
-              RC=STATUS)
-         VERIFY_(STATUS)
+              _RC)
 
          call MAPL_AddExportSpec(GC, &
               SHORT_NAME='TO3', &
@@ -663,8 +615,7 @@ contains
               UNITS='Dobsons', &
               DIMS=MAPL_DimsHorzOnly, &
               VLOCATION=MAPL_VLocationNone, &
-              RC=STATUS)
-         VERIFY_(STATUS)
+              _RC)
 
          call MAPL_AddExportSpec(GC, &
               SHORT_NAME='TTO3', &
@@ -672,8 +623,7 @@ contains
               UNITS='Dobsons', &
               DIMS=MAPL_DimsHorzOnly, &
               VLOCATION=MAPL_VLocationNone, &
-              RC=STATUS)
-         VERIFY_(STATUS)
+              _RC)
 
       end if AddingRATsExports
 
@@ -681,22 +631,17 @@ contains
 
       ! Set the Profiling timers
       ! ------------------------
-      call MAPL_TimerAdd(GC, NAME="RUN", RC=STATUS)
-      VERIFY_(STATUS)
-      call MAPL_TimerAdd(GC, NAME="-Read Species", RC=STATUS)
-      VERIFY_(STATUS)
-      call MAPL_TimerAdd(GC, NAME="INITIALIZE", RC=STATUS)
-      VERIFY_(STATUS)
-      call MAPL_TimerAdd(GC, NAME="-Read Header", RC=STATUS)
-      VERIFY_(STATUS)
+      call MAPL_TimerAdd(GC, NAME="RUN", _RC)
+      call MAPL_TimerAdd(GC, NAME="-Read Species", _RC)
+      call MAPL_TimerAdd(GC, NAME="INITIALIZE", _RC)
+      call MAPL_TimerAdd(GC, NAME="-Read Header", _RC)
 
       ! Generic Set Services
       ! --------------------
 
-      call MAPL_GenericSetServices(GC, RC=STATUS)
-      VERIFY_(STATUS)
+      call MAPL_GenericSetServices(GC, _RC)
 
-      RETURN_(ESMF_SUCCESS)
+      _RETURN(_SUCCESS)
 
    end subroutine SetServices
 
@@ -764,15 +709,13 @@ contains
       ! Get the target components name and set-up traceback handle.
       ! -----------------------------------------------------------
 
-      call ESMF_GridCompGet(GC, NAME=COMP_NAME, VM=VM, RC=STATUS)
-      VERIFY_(STATUS)
+      call ESMF_GridCompGet(GC, NAME=COMP_NAME, VM=VM, _RC)
       IAm = trim(COMP_NAME) // '::Initialize'
 
       ! Get my internal MAPL_Generic state
       !-----------------------------------
 
-      call MAPL_GetObjectFromGC(GC, MAPL, RC=STATUS)
-      VERIFY_(STATUS)
+      call MAPL_GetObjectFromGC(GC, MAPL, _RC)
 
       ! Start timer
       !------------
@@ -782,16 +725,14 @@ contains
       ! Get my private state from the component
       !----------------------------------------
 
-      call ESMF_UserCompGetInternalState(GC, 'Pchem_state', wrap, STATUS)
-      VERIFY_(STATUS)
+      call ESMF_UserCompGetInternalState(GC, 'Pchem_state', wrap, _RC)
 
       PCHEM_state => wrap%PTR
 
       ! Call Generic Initialize
       !------------------------
 
-      call MAPL_GenericInitialize(GC, IMPORT, EXPORT, CLOCK, RC=STATUS)
-      VERIFY_(STATUS)
+      call MAPL_GenericInitialize(GC, IMPORT, EXPORT, CLOCK, _RC)
 
       call MAPL_TimerOn(MAPL, "TOTAL")
 
@@ -803,12 +744,11 @@ contains
            LATS=LATS, &
            IM=IM, JM=JM, LM=LM, &
            INTERNAL_ESMF_STATE=INTERNAL, &
-           RC=STATUS)
-      VERIFY_(STATUS)
+           _RC)
 
       ! Is PCHEM the RATs provider?
       ! ---------------------------
-      call MAPL_GetResource(MAPL, providerName, Label="RATS_PROVIDER:", default="PCHEM", RC=STATUS)
+      call MAPL_GetResource(MAPL, providerName, Label="RATS_PROVIDER:", default="PCHEM", _RC)
 
       if (providerName == "PCHEM") then
          Doing_RATs = .true.
@@ -821,17 +761,14 @@ contains
          ! Get file for monthly climatology of production rates and loss frequencies.
          !---------------------------------------------------------------------------
 
-         call MAPL_GetResource(MAPL, PCHEMFILE, 'pchem_clim:', default='pchem_clim.dat', RC=STATUS)
-         VERIFY_(STATUS)
+         call MAPL_GetResource(MAPL, PCHEMFILE, 'pchem_clim:', default='pchem_clim.dat', _RC)
 
          ! Let us know if the above file contains more than one year of data
          !------------------------------------------------------------------
 
-         call MAPL_GetResource(MAPL, PCHEM_state%climYears, 'pchem_clim_years:', default=1, RC=STATUS)
-         VERIFY_(STATUS)
+         call MAPL_GetResource(MAPL, PCHEM_state%climYears, 'pchem_clim_years:', default=1, _RC)
 
-         call MAPL_GetResource(MAPL, H2O_ProdLoss, 'H2O_ProdLoss:', default=0, RC=STATUS)
-         VERIFY_(STATUS)
+         call MAPL_GetResource(MAPL, H2O_ProdLoss, 'H2O_ProdLoss:', default=0, _RC)
 
          USE_H2O_ProdLoss = H2O_ProdLoss /= 0
 
@@ -839,47 +776,23 @@ contains
 
          if (MAPL_AM_I_ROOT()) then
             STATUS = NF90_OPEN(trim(PCHEMFILE), NF90_NOWRITE, UNIT)
-            if (STATUS /= NF90_NOERR) then
-               print*, 'Error opening file ', trim(PCHEMFILE), STATUS
-               print*, NF90_STRERROR(STATUS)
-               stop
-            end if
+            _ASSERT(STATUS == NF90_NOERR, 'Error opening file ' // trim(PCHEMFILE) // ': ' // trim(NF90_STRERROR(STATUS)))
 
             ! Read various dimension and global information including
             ! number of levels, and the number of species in the PCHEMFILE.
             !--------------------------------------------------------------
 
             STATUS = NF90_INQ_DIMID(UNIT, 'lat', dimid)
-            if (STATUS /= NF90_NOERR) then
-               print*, 'Error getting dimid for lat', STATUS
-               print*, NF90_STRERROR(STATUS)
-               stop
-            end if
+            _ASSERT(STATUS == NF90_NOERR, 'Error getting dimid for lat: ' // trim(NF90_STRERROR(STATUS)))
             STATUS = NF90_INQUIRE_DIMENSION(UNIT, dimid, len=PCHEM_state%NLATS)
-            if (STATUS /= NF90_NOERR) then
-               print*, 'Error getting dimlen for lat', STATUS
-               print*, NF90_STRERROR(STATUS)
-               stop
-            end if
+            _ASSERT(STATUS == NF90_NOERR, 'Error getting dimlen for lat: ' // trim(NF90_STRERROR(STATUS)))
             STATUS = NF90_INQ_DIMID(UNIT, 'lev', dimid)
-            if (STATUS /= NF90_NOERR) then
-               print*, 'Error getting dimid for lev', STATUS
-               print*, NF90_STRERROR(STATUS)
-               stop
-            end if
+            _ASSERT(STATUS == NF90_NOERR, 'Error getting dimid for lev: ' // trim(NF90_STRERROR(STATUS)))
             STATUS = NF90_INQUIRE_DIMENSION(UNIT, dimid, len=PCHEM_state%NLEVS)
-            if (STATUS /= NF90_NOERR) then
-               print*, 'Error getting dimlen for lev', STATUS
-               print*, NF90_STRERROR(STATUS)
-               stop
-            end if
+            _ASSERT(STATUS == NF90_NOERR, 'Error getting dimlen for lev: ' // trim(NF90_STRERROR(STATUS)))
             STATUS = NF90_GET_ATT(UNIT, NF90_GLOBAL, 'NSPECIES', NSPECIES)
-            if (STATUS /= NF90_NOERR) then
-               print*, 'Error getting NSPECIES', STATUS
-               print*, NF90_STRERROR(STATUS)
-               stop
-            end if
-            _ASSERT(PCHEM_state%NSPECIES == NSPECIES, 'needs informative message')
+            _ASSERT(STATUS == NF90_NOERR, 'Error getting NSPECIES: ' // trim(NF90_STRERROR(STATUS)))
+            _ASSERT(PCHEM_state%NSPECIES == NSPECIES, 'NSPECIES in '//trim(PCHEMFILE)//' does not match the 7 species PCHEM expects')
 
             ! If multiple climYears, the second record tells us starting and ending year and number of years
             !-----------------------------------------------------------------------------------------------
@@ -889,30 +802,17 @@ contains
                PCHEM_state%endClimYear = 1
             else
                STATUS = NF90_GET_ATT(UNIT, NF90_GLOBAL, 'begClimYear', PCHEM_state%begClimYear)
-               if (STATUS /= NF90_NOERR) then
-                  print*, 'Error getting begClimYear', STATUS
-                  print*, NF90_STRERROR(STATUS)
-                  stop
-               end if
+               _ASSERT(STATUS == NF90_NOERR, 'Error getting begClimYear: ' // trim(NF90_STRERROR(STATUS)))
                STATUS = NF90_GET_ATT(UNIT, NF90_GLOBAL, 'endClimYear', PCHEM_state%endClimYear)
-               if (STATUS /= NF90_NOERR) then
-                  print*, 'Error getting endClimYear', STATUS
-                  print*, NF90_STRERROR(STATUS)
-                  stop
-               end if
+               _ASSERT(STATUS == NF90_NOERR, 'Error getting endClimYear: ' // trim(NF90_STRERROR(STATUS)))
                STATUS = NF90_GET_ATT(UNIT, NF90_GLOBAL, 'climYears', climYears)
-               if (STATUS /= NF90_NOERR) then
-                  print*, 'Error getting climYears', STATUS
-                  print*, NF90_STRERROR(STATUS)
-                  stop
-               end if
+               _ASSERT(STATUS == NF90_NOERR, 'Error getting climYears: ' // trim(NF90_STRERROR(STATUS)))
 
                if (climYears /= PCHEM_state%climYears) then
                   print *, " "
                   print *, trim(IAm) // ": Problem with " // trim(PCHEMFILE)
                   print *, "Expecting ", PCHEM_state%climYears, " years but there are ", climYears
-                  STATUS = 1
-                  VERIFY_(STATUS)
+                  _FAIL('climYears in '//trim(PCHEMFILE)//' does not match pchem_clim_years')
                end if
             end if
 
@@ -920,52 +820,28 @@ contains
             !----------------------------------------------------------------------
          end if ! MAPL_am_I_root
 
-         call MAPL_CommsBcast(VM, PCHEM_state%NLATS, 1, 0, RC=STATUS)
-         VERIFY_(STATUS)
-         call MAPL_CommsBcast(VM, PCHEM_state%NLEVS, 1, 0, RC=STATUS)
-         VERIFY_(STATUS)
-         call MAPL_CommsBcast(VM, PCHEM_state%begClimYear, 1, 0, RC=STATUS)
-         VERIFY_(STATUS)
-         call MAPL_CommsBcast(VM, PCHEM_state%endClimYear, 1, 0, RC=STATUS)
-         VERIFY_(STATUS)
+         call MAPL_CommsBcast(VM, PCHEM_state%NLATS, 1, 0, _RC)
+         call MAPL_CommsBcast(VM, PCHEM_state%NLEVS, 1, 0, _RC)
+         call MAPL_CommsBcast(VM, PCHEM_state%begClimYear, 1, 0, _RC)
+         call MAPL_CommsBcast(VM, PCHEM_state%endClimYear, 1, 0, _RC)
 
-         allocate(PCHEM_state%LATS(PCHEM_state%NLATS), stat=STATUS)
-         VERIFY_(STATUS)
-         allocate(PCHEM_state%LEVS(PCHEM_state%NLEVS), stat=STATUS)
-         VERIFY_(STATUS)
+         allocate(PCHEM_state%LATS(PCHEM_state%NLATS), _STAT)
+         allocate(PCHEM_state%LEVS(PCHEM_state%NLEVS), _STAT)
 
          if (MAPL_AM_I_ROOT()) then
 
             STATUS = NF90_INQ_VARID(UNIT, 'lat', varid)
-            if (STATUS /= NF90_NOERR) then
-               print*, 'Error getting varid for lat', STATUS
-               print*, NF90_STRERROR(STATUS)
-               stop
-            end if
+            _ASSERT(STATUS == NF90_NOERR, 'Error getting varid for lat: ' // trim(NF90_STRERROR(STATUS)))
             STATUS = NF90_GET_VAR(UNIT, varid, PCHEM_state%LATS)
-            if (STATUS /= NF90_NOERR) then
-               print*, 'Error getting values for lat', STATUS
-               print*, NF90_STRERROR(STATUS)
-               stop
-            end if
+            _ASSERT(STATUS == NF90_NOERR, 'Error getting values for lat: ' // trim(NF90_STRERROR(STATUS)))
             STATUS = NF90_INQ_VARID(UNIT, 'lev', varid)
-            if (STATUS /= NF90_NOERR) then
-               print*, 'Error getting varid for lev', STATUS
-               print*, NF90_STRERROR(STATUS)
-               stop
-            end if
+            _ASSERT(STATUS == NF90_NOERR, 'Error getting varid for lev: ' // trim(NF90_STRERROR(STATUS)))
             STATUS = NF90_GET_VAR(UNIT, varid, PCHEM_state%LEVS)
-            if (STATUS /= NF90_NOERR) then
-               print*, 'Error getting values for lev', STATUS
-               print*, NF90_STRERROR(STATUS)
-               stop
-            end if
+            _ASSERT(STATUS == NF90_NOERR, 'Error getting values for lev: ' // trim(NF90_STRERROR(STATUS)))
          end if ! MAPL_am_I_root
 
-         call MAPL_CommsBcast(VM, PCHEM_state%LATS, size(PCHEM_state%LATS), 0, RC=STATUS)
-         VERIFY_(STATUS)
-         call MAPL_CommsBcast(VM, PCHEM_state%LEVS, size(PCHEM_state%LEVS), 0, RC=STATUS)
-         VERIFY_(STATUS)
+         call MAPL_CommsBcast(VM, PCHEM_state%LATS, size(PCHEM_state%LATS), 0, _RC)
+         call MAPL_CommsBcast(VM, PCHEM_state%LEVS, size(PCHEM_state%LEVS), 0, _RC)
 
          STATUS = NF90_CLOSE(UNIT)
          call MAPL_TimerOff(MAPL, "-Read Header")
@@ -974,43 +850,35 @@ contains
          ! For now, in the case of multiple climYears, we will not allow P and L.
          !-----------------------------------------------------------------------
 
-         allocate(PCHEM_state%MNCV(PCHEM_state%NLATS, PCHEM_state%NLEVS, PCHEM_state%NSPECIES, 2), stat=STATUS)
-         VERIFY_(STATUS)
+         allocate(PCHEM_state%MNCV(PCHEM_state%NLATS, PCHEM_state%NLEVS, PCHEM_state%NSPECIES, 2), _STAT)
          PCHEM_state%MNCV = Z'7FA00000'
 
          if (PCHEM_state%climYears == 1) then
-            allocate(PCHEM_state%MNPL(PCHEM_state%NLATS, PCHEM_state%NLEVS, PCHEM_state%NSPECIES, 2, 2), stat=STATUS)
-            VERIFY_(STATUS)
+            allocate(PCHEM_state%MNPL(PCHEM_state%NLATS, PCHEM_state%NLEVS, PCHEM_state%NSPECIES, 2, 2), _STAT)
             PCHEM_state%MNPL = Z'7FA00000'
          end if
 
          if (USE_H2O_ProdLoss) then
-            allocate(PCHEM_state%H2OprRate(PCHEM_state%NLATS, PCHEM_state%NLEVS, 2), stat=STATUS)
-            VERIFY_(STATUS)
+            allocate(PCHEM_state%H2OprRate(PCHEM_state%NLATS, PCHEM_state%NLEVS, 2), _STAT)
             PCHEM_state%H2OprRate = Z'7FA00000'
 
-            allocate(PCHEM_state%H2OlsRate(PCHEM_state%NLATS, PCHEM_state%NLEVS, 2), stat=STATUS)
-            VERIFY_(STATUS)
+            allocate(PCHEM_state%H2OlsRate(PCHEM_state%NLATS, PCHEM_state%NLEVS, 2), _STAT)
             PCHEM_state%H2OlsRate = Z'7FA00000'
          end if
 
          ! Setting the alarm to ringing will reinitialize all data during first run
          !-------------------------------------------------------------------------
 
-         call ESMF_TimeSet(PRVMONTH, YY=1869, MM=1, DD=1, H=0, M=0, S=0, RC=STATUS)
-         VERIFY_(STATUS)
+         call ESMF_TimeSet(PRVMONTH, YY=1869, MM=1, DD=1, H=0, M=0, S=0, _RC)
          PCHEM_ALARM = ESMF_AlarmCreate(NAME='REFRESH_PCHEM_SPECIES', CLOCK=CLOCK, &
-              ringTime=PRVMONTH, sticky=.false., RC=STATUS)
-         VERIFY_(STATUS)
-         call ESMF_AlarmRingerOn(PCHEM_ALARM, RC=STATUS)
-         VERIFY_(STATUS)
+              ringTime=PRVMONTH, sticky=.false., _RC)
+         call ESMF_AlarmRingerOn(PCHEM_ALARM, _RC)
 
       end if NeedRATsFile
 
       ! Time
       !-----
-      call ESMF_ClockGet(CLOCK, currTime=PCHEM_state%lastTimeHere, RC=STATUS)
-      VERIFY_(STATUS)
+      call ESMF_ClockGet(CLOCK, currTime=PCHEM_state%lastTimeHere, _RC)
 
 #ifdef PRINT_STATES
 
@@ -1035,7 +903,7 @@ contains
       ! All Done
       !---------
 
-      RETURN_(ESMF_SUCCESS)
+      _RETURN(_SUCCESS)
    end subroutine Initialize
 
    !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
@@ -1173,15 +1041,13 @@ contains
       ! -----------------------------------------------------------
 
       IAm = "Run"
-      call ESMF_GridCompGet(GC, NAME=COMP_NAME, VM=VM, RC=STATUS)
-      VERIFY_(STATUS)
+      call ESMF_GridCompGet(GC, NAME=COMP_NAME, VM=VM, _RC)
       IAm = trim(COMP_NAME) // "::Run"
 
       ! Retrieve the pointer to the generic state
       !------------------------------------------
 
-      call MAPL_GetObjectFromGC(GC, MAPL, RC=STATUS)
-      VERIFY_(STATUS)
+      call MAPL_GetObjectFromGC(GC, MAPL, _RC)
 
       ! Start timer
       !------------
@@ -1192,24 +1058,20 @@ contains
       ! Get RUN_ALARM from MAPL
       !------------------------
 
-      call MAPL_Get(MAPL, RUNALARM=RUN_ALARM, RC=STATUS)
-      VERIFY_(STATUS)
+      call MAPL_Get(MAPL, RUNALARM=RUN_ALARM, _RC)
 
       ! Get the time step from the RUN_ALARM
       ! ------------------------------------
 
-      call ESMF_AlarmGet(RUN_ALARM, RingInterval=RingInterval, RC=STATUS)
-      VERIFY_(STATUS)
-      call ESMF_TimeIntervalGet(RingInterval, s_r8=dt_r8, RC=STATUS)
-      VERIFY_(STATUS)
+      call ESMF_AlarmGet(RUN_ALARM, RingInterval=RingInterval, _RC)
+      call ESMF_TimeIntervalGet(RingInterval, s_r8=dt_r8, _RC)
 
       DT = real(dt_r8)
 
       ! Retrieve the pointer to the private internal state
       !---------------------------------------------------
 
-      call ESMF_UserCompGetInternalState(GC, 'Pchem_state', wrap, STATUS)
-      VERIFY_(STATUS)
+      call ESMF_UserCompGetInternalState(GC, 'Pchem_state', wrap, _RC)
 
       PCHEM_state => wrap%PTR
 
@@ -1222,22 +1084,19 @@ contains
            LATS=LATS, &
            ORBIT=ORBIT, &
            INTERNAL_ESMF_STATE=INTERNAL, &
-           RC=STATUS)
-      VERIFY_(STATUS)
+           _RC)
 
       ! Time
       !-----
-      call ESMF_ClockGet(CLOCK, currTime=currTime, RC=STATUS)
-      VERIFY_(STATUS)
+      call ESMF_ClockGet(CLOCK, currTime=currTime, _RC)
 
-      call MAPL_GetResource(MAPL, H2O_ProdLoss, 'H2O_ProdLoss:', default=0, RC=STATUS)
-      VERIFY_(STATUS)
+      call MAPL_GetResource(MAPL, H2O_ProdLoss, 'H2O_ProdLoss:', default=0, _RC)
 
       USE_H2O_ProdLoss = H2O_ProdLoss /= 0
 
       ! Is PCHEM the RATs provider?
       ! ---------------------------
-      call MAPL_GetResource(MAPL, providerName, Label="RATS_PROVIDER:", default="PCHEM", RC=STATUS)
+      call MAPL_GetResource(MAPL, providerName, Label="RATS_PROVIDER:", default="PCHEM", _RC)
 
       if (providerName == "PCHEM") then
          Doing_RATs = .true.
@@ -1253,32 +1112,23 @@ contains
          NLEVS = PCHEM_state%NLEVS
          NLATS = PCHEM_state%NLATS
 
-         allocate(PROD_INT(IM, JM, LM), stat=STATUS)
-         VERIFY_(STATUS)
-         allocate(LOSS_INT(IM, JM, LM), stat=STATUS)
-         VERIFY_(STATUS)
+         allocate(PROD_INT(IM, JM, LM), _STAT)
+         allocate(LOSS_INT(IM, JM, LM), _STAT)
 
          if (USE_H2O_ProdLoss) then
-            allocate(LOSS_SWV(IM, JM, LM), stat=STATUS)
-            VERIFY_(STATUS)
+            allocate(LOSS_SWV(IM, JM, LM), _STAT)
          end if
 
-         allocate(PL(IM, JM, LM), stat=STATUS)
-         VERIFY_(STATUS)
-         allocate(PROD(IM, NLEVS), stat=STATUS)
-         VERIFY_(STATUS)
-         allocate(LOSS(IM, NLEVS), stat=STATUS)
-         VERIFY_(STATUS)
-         allocate(PROD1(NLATS, NLEVS), stat=STATUS)
-         VERIFY_(STATUS)
-         allocate(LOSS1(NLATS, NLEVS), stat=STATUS)
-         VERIFY_(STATUS)
+         allocate(PL(IM, JM, LM), _STAT)
+         allocate(PROD(IM, NLEVS), _STAT)
+         allocate(LOSS(IM, NLEVS), _STAT)
+         allocate(PROD1(NLATS, NLEVS), _STAT)
+         allocate(LOSS1(NLATS, NLEVS), _STAT)
 
          ! Time interpolation parameters
          ! -----------------------------
 
-         call MAPL_ClimInterpFac(CLOCK, INDX1, INDX2, FAC, RC=STATUS)
-         VERIFY_(STATUS)
+         call MAPL_ClimInterpFac(CLOCK, INDX1, INDX2, FAC, _RC)
 
          ! Read bracketing months, make sure INDX1 and INDX2 are in range. Annual
          ! cycle is preserved for years that precede and succeed the climatology.
@@ -1286,8 +1136,7 @@ contains
 
          N = 12 * PCHEM_state%climYears
 
-         call ESMF_TimeGet(currTime, YY=YY, MM=MM, DD=DD, RC=STATUS)
-         VERIFY_(STATUS)
+         call ESMF_TimeGet(currTime, YY=YY, MM=MM, DD=DD, _RC)
 
          CCYY = YY
          if (CCYY < PCHEM_state%begClimYear) CCYY = PCHEM_state%begClimYear
@@ -1305,35 +1154,26 @@ contains
          if (INDX2 == N + 1) INDX2 = N - 11
          if (YY > PCHEM_state%endClimYear .and. INDX1 == N - 12) INDX1 = N
 
-         call ESMF_ClockGetAlarm(CLOCK, 'REFRESH_PCHEM_SPECIES', PCHEM_ALARM, RC=STATUS)
-         VERIFY_(STATUS)
+         call ESMF_ClockGetAlarm(CLOCK, 'REFRESH_PCHEM_SPECIES', PCHEM_ALARM, _RC)
 
          if (currTime < PCHEM_state%lastTimeHere) then
             ! this should have not happen, unless we are doing replay and rewind clock
-            call ESMF_AlarmRingerOn(PCHEM_ALARM, RC=STATUS)
-            VERIFY_(STATUS)
+            call ESMF_AlarmRingerOn(PCHEM_ALARM, _RC)
          end if
 
          if (ESMF_AlarmIsRinging(PCHEM_ALARM)) then
 
-            call ESMF_AlarmRingerOff(PCHEM_ALARM, RC=STATUS)
-            VERIFY_(STATUS)
+            call ESMF_AlarmRingerOff(PCHEM_ALARM, _RC)
 
             call MAPL_TimerOff(MAPL, "RUN")
             call MAPL_TimerOn(MAPL, "-Read Species")
-            call MAPL_GetResource(MAPL, PCHEMFILE, 'pchem_clim:', default='pchem_clim.dat', RC=STATUS)
-            VERIFY_(STATUS)
+            call MAPL_GetResource(MAPL, PCHEMFILE, 'pchem_clim:', default='pchem_clim.dat', _RC)
 
-            call ESMF_VMGet(VM, mpiCommunicator=comm, RC=STATUS)
-            VERIFY_(STATUS)
+            call ESMF_VMGet(VM, mpiCommunicator=comm, _RC)
 
             if (MAPL_AM_I_ROOT()) then
                STATUS = NF90_OPEN(trim(PCHEMFILE), NF90_NOWRITE, UNIT)
-               if (STATUS /= NF90_NOERR) then
-                  print*, 'Error opening file ', trim(PCHEMFILE), STATUS
-                  print*, NF90_STRERROR(STATUS)
-                  stop
-               end if
+               _ASSERT(STATUS == NF90_NOERR, 'Error opening file ' // trim(PCHEMFILE) // ': ' // trim(NF90_STRERROR(STATUS)))
 
                start(1) = 1
                start(2) = 1
@@ -1344,27 +1184,15 @@ contains
                do K = 1, PCHEM_state%NSPECIES
                   FieldName = PCHEM_state%ITEMNAMES(K)
                   STATUS = NF90_INQ_VARID(UNIT, trim(FieldName), varid)
-                  if (STATUS /= NF90_NOERR) then
-                     print*, 'Error getting varid for variable ', trim(FieldName), STATUS
-                     print*, NF90_STRERROR(STATUS)
-                     stop
-                  end if
+                  _ASSERT(STATUS == NF90_NOERR, 'Error getting varid for variable ' // trim(FieldName) // ': ' // trim(NF90_STRERROR(STATUS)))
                   ! Need two separate reads because INDX2 isn't always sequentially after INDX1, otherwise
                   ! we could combine the reads into one
                   start(3) = INDX1
                   STATUS = NF90_GET_VAR(UNIT, varid, PCHEM_state%MNCV(:, :, K, 1), start, cnt)
-                  if (STATUS /= NF90_NOERR) then
-                     print*, 'Error reading lower bracket month ', STATUS
-                     print*, NF90_STRERROR(STATUS)
-                     stop
-                  end if
+                  _ASSERT(STATUS == NF90_NOERR, 'Error reading lower bracket month: ' // trim(NF90_STRERROR(STATUS)))
                   start(3) = INDX2
                   STATUS = NF90_GET_VAR(UNIT, varid, PCHEM_state%MNCV(:, :, K, 2), start, cnt)
-                  if (STATUS /= NF90_NOERR) then
-                     print*, 'Error reading upper bracket month ', STATUS
-                     print*, NF90_STRERROR(STATUS)
-                     stop
-                  end if
+                  _ASSERT(STATUS == NF90_NOERR, 'Error reading upper bracket month: ' // trim(NF90_STRERROR(STATUS)))
 
                   ! Convert H2O to mass fraction.
                   !------------------------------
@@ -1378,25 +1206,13 @@ contains
                   if (PCHEM_state%climYears == 1) then
 
                      STATUS = NF90_INQ_VARID(UNIT, trim(FieldName) // '_PROD', varid)
-                     if (STATUS /= NF90_NOERR) then
-                        print*, 'Error getting varid for variable ', trim(FieldName) // '_PROD', STATUS
-                        print*, NF90_STRERROR(STATUS)
-                        stop
-                     end if
+                     _ASSERT(STATUS == NF90_NOERR, 'Error getting varid for variable ' // trim(FieldName) // '_PROD: ' // trim(NF90_STRERROR(STATUS)))
                      start(3) = INDX1
                      STATUS = NF90_GET_VAR(UNIT, varid, PCHEM_state%MNPL(:, :, K, 1, 1), start, cnt)
-                     if (STATUS /= NF90_NOERR) then
-                        print*, 'Error reading lower bracket month for production ', STATUS
-                        print*, NF90_STRERROR(STATUS)
-                        stop
-                     end if
+                     _ASSERT(STATUS == NF90_NOERR, 'Error reading lower bracket month for production: ' // trim(NF90_STRERROR(STATUS)))
                      start(3) = INDX2
                      STATUS = NF90_GET_VAR(UNIT, varid, PCHEM_state%MNPL(:, :, K, 1, 2), start, cnt)
-                     if (STATUS /= NF90_NOERR) then
-                        print*, 'Error reading upper bracket month for production ', STATUS
-                        print*, NF90_STRERROR(STATUS)
-                        stop
-                     end if
+                     _ASSERT(STATUS == NF90_NOERR, 'Error reading upper bracket month for production: ' // trim(NF90_STRERROR(STATUS)))
                      if (K == PCHEM_state%H2O) PCHEM_state%MNPL(:, :, K, 1, 1) = PCHEM_state%MNPL(:, :, K, 1, 1) &
                           * (MAPL_H2OMW / MAPL_AIRMW)
                      if (K == PCHEM_state%H2O) PCHEM_state%MNPL(:, :, K, 1, 2) = PCHEM_state%MNPL(:, :, K, 1, 2) &
@@ -1404,25 +1220,13 @@ contains
                      ! Loss
                      ! ----
                      STATUS = NF90_INQ_VARID(UNIT, trim(FieldName) // '_LOSS', varid)
-                     if (STATUS /= NF90_NOERR) then
-                        print*, 'Error getting varid for variable ', trim(FieldName) // '_LOSS', STATUS
-                        print*, NF90_STRERROR(STATUS)
-                        stop
-                     end if
+                     _ASSERT(STATUS == NF90_NOERR, 'Error getting varid for variable ' // trim(FieldName) // '_LOSS: ' // trim(NF90_STRERROR(STATUS)))
                      start(3) = INDX1
                      STATUS = NF90_GET_VAR(UNIT, varid, PCHEM_state%MNPL(:, :, K, 2, 1), start, cnt)
-                     if (STATUS /= NF90_NOERR) then
-                        print*, 'Error reading lower bracket month for loss ', STATUS
-                        print*, NF90_STRERROR(STATUS)
-                        stop
-                     end if
+                     _ASSERT(STATUS == NF90_NOERR, 'Error reading lower bracket month for loss: ' // trim(NF90_STRERROR(STATUS)))
                      start(3) = INDX2
                      STATUS = NF90_GET_VAR(UNIT, varid, PCHEM_state%MNPL(:, :, K, 2, 2), start, cnt)
-                     if (STATUS /= NF90_NOERR) then
-                        print*, 'Error reading upper bracket month for loss ', STATUS
-                        print*, NF90_STRERROR(STATUS)
-                        stop
-                     end if
+                     _ASSERT(STATUS == NF90_NOERR, 'Error reading upper bracket month for loss: ' // trim(NF90_STRERROR(STATUS)))
                   end if
 
                end do
@@ -1431,77 +1235,49 @@ contains
                if (USE_H2O_ProdLoss) then
 
                   STATUS = NF90_INQ_VARID(UNIT, 'H2OprRate', varid)
-                  if (STATUS /= NF90_NOERR) then
-                     print*, 'Error getting varid for variable H2OprRate', STATUS
-                     print*, NF90_STRERROR(STATUS)
-                     stop
-                  end if
+                  _ASSERT(STATUS == NF90_NOERR, 'Error getting varid for variable H2OprRate: ' // trim(NF90_STRERROR(STATUS)))
                   start(3) = INDX1
                   STATUS = NF90_GET_VAR(UNIT, varid, PCHEM_state%H2OprRate(:, :, 1), start, cnt)
-                  if (STATUS /= NF90_NOERR) then
-                     print*, 'Error reading lower bracket month ', STATUS
-                     print*, NF90_STRERROR(STATUS)
-                     stop
-                  end if
+                  _ASSERT(STATUS == NF90_NOERR, 'Error reading lower bracket month: ' // trim(NF90_STRERROR(STATUS)))
                   start(3) = INDX2
                   STATUS = NF90_GET_VAR(UNIT, varid, PCHEM_state%H2OprRate(:, :, 2), start, cnt)
-                  if (STATUS /= NF90_NOERR) then
-                     print*, 'Error reading upper bracket month ', STATUS
-                     print*, NF90_STRERROR(STATUS)
-                     stop
-                  end if
+                  _ASSERT(STATUS == NF90_NOERR, 'Error reading upper bracket month: ' // trim(NF90_STRERROR(STATUS)))
 
                   STATUS = NF90_INQ_VARID(UNIT, 'H2OlsRate', varid)
-                  if (STATUS /= NF90_NOERR) then
-                     print*, 'Error getting varid for variable H2OlsRate', STATUS
-                     print*, NF90_STRERROR(STATUS)
-                     stop
-                  end if
+                  _ASSERT(STATUS == NF90_NOERR, 'Error getting varid for variable H2OlsRate: ' // trim(NF90_STRERROR(STATUS)))
                   start(3) = INDX1
                   STATUS = NF90_GET_VAR(UNIT, varid, PCHEM_state%H2OlsRate(:, :, 1), start, cnt)
-                  if (STATUS /= NF90_NOERR) then
-                     print*, 'Error reading lower bracket month ', STATUS
-                     print*, NF90_STRERROR(STATUS)
-                     stop
-                  end if
+                  _ASSERT(STATUS == NF90_NOERR, 'Error reading lower bracket month: ' // trim(NF90_STRERROR(STATUS)))
                   start(3) = INDX2
                   STATUS = NF90_GET_VAR(UNIT, varid, PCHEM_state%H2OlsRate(:, :, 2), start, cnt)
-                  if (STATUS /= NF90_NOERR) then
-                     print*, 'Error reading upper bracket month ', STATUS
-                     print*, NF90_STRERROR(STATUS)
-                     stop
-                  end if
+                  _ASSERT(STATUS == NF90_NOERR, 'Error reading upper bracket month: ' // trim(NF90_STRERROR(STATUS)))
 
                end if
 
                STATUS = NF90_CLOSE(UNIT)
-               VERIFY_(STATUS)
+               _VERIFY(STATUS)
 
             end if ! MAPL_am_I_root
             call MPI_Bcast(PCHEM_state%MNCV, size(PCHEM_state%MNCV), MPI_REAL, 0, comm, STATUS)
-            VERIFY_(STATUS)
+            _VERIFY(STATUS)
             if (PCHEM_state%climYears == 1) then
                call MPI_Bcast(PCHEM_state%MNPL, size(PCHEM_state%MNPL), MPI_REAL, 0, comm, STATUS)
-               VERIFY_(STATUS)
+               _VERIFY(STATUS)
             end if
 
             call MAPL_TimerOff(MAPL, "-Read Species")
             call MAPL_TimerOn(MAPL, "RUN")
 
-            call ESMF_TimeIntervalSet(oneMonth, MM=1, RC=STATUS)
-            VERIFY_(STATUS)
-            call ESMF_TimeGet(currTime, midMonth=midMonth, RC=STATUS)
-            VERIFY_(STATUS)
+            call ESMF_TimeIntervalSet(oneMonth, MM=1, _RC)
+            call ESMF_TimeGet(currTime, midMonth=midMonth, _RC)
 
             if (currTime < midMonth) then
                dummyTIME = currTime
             else
                dummyTIME = currTime + oneMonth
             end if
-            call ESMF_TimeGet(dummyTIME, midMonth=midMonth, RC=STATUS)
-            VERIFY_(STATUS)
-            call ESMF_AlarmSet(PCHEM_ALARM, ringTime=midMonth, RC=STATUS)
-            VERIFY_(STATUS)
+            call ESMF_TimeGet(dummyTIME, midMonth=midMonth, _RC)
+            call ESMF_AlarmSet(PCHEM_ALARM, ringTime=midMonth, _RC)
 
 #ifdef DEBUG
             if (MAPL_AM_I_ROOT()) then
@@ -1526,10 +1302,8 @@ contains
          ! Obtain GEOS5 mid-layer pressures from layer edge pressures (Pa).
          !-----------------------------------------------------------------
 
-         call MAPL_GetPointer(IMPORT, TROPP, 'TROPP', RC=STATUS)
-         VERIFY_(STATUS)
-         call MAPL_GetPointer(IMPORT, PLE, 'PLE', RC=STATUS)
-         VERIFY_(STATUS)
+         call MAPL_GetPointer(IMPORT, TROPP, 'TROPP', _RC)
+         call MAPL_GetPointer(IMPORT, PLE, 'PLE', _RC)
 
          PL = 0.5 * (PLE(:, :, 0:LM - 1) + PLE(:, :, 1:LM))
 
@@ -1559,30 +1333,21 @@ contains
          ! Ozone
          !------
 
-         call MAPL_GetPointer(EXPORT, O3, 'O3', RC=STATUS)
-         VERIFY_(STATUS)
-         call MAPL_GetPointer(EXPORT, O3PPMV, 'O3PPMV', RC=STATUS)
-         VERIFY_(STATUS)
-         call MAPL_GetPointer(EXPORT, TO3, 'TO3', RC=STATUS)
-         VERIFY_(STATUS)
-         call MAPL_GetPointer(EXPORT, TTO3, 'TTO3', RC=STATUS)
-         VERIFY_(STATUS)
+         call MAPL_GetPointer(EXPORT, O3, 'O3', _RC)
+         call MAPL_GetPointer(EXPORT, O3PPMV, 'O3PPMV', _RC)
+         call MAPL_GetPointer(EXPORT, TO3, 'TO3', _RC)
+         call MAPL_GetPointer(EXPORT, TTO3, 'TTO3', _RC)
 
          if (associated(O3) .or. associated(O3PPMV)) then
 
-            allocate(ZTH(IM, JM), stat=STATUS)
-            VERIFY_(STATUS)
-            allocate(O3VMR(IM, JM), stat=STATUS)
-            VERIFY_(STATUS)
-            allocate(WRK(IM, JM), stat=STATUS)
-            VERIFY_(STATUS)
-            allocate(WGT(IM, JM), stat=STATUS)
-            VERIFY_(STATUS)
+            allocate(ZTH(IM, JM), _STAT)
+            allocate(O3VMR(IM, JM), _STAT)
+            allocate(WRK(IM, JM), _STAT)
+            allocate(WGT(IM, JM), _STAT)
 
             call MAPL_SunGetInsolation(LONS, LATS, &
                  ORBIT, ZTH, O3VMR, CLOCK=CLOCK, & ! I dont need SLR, but it is not optional.
-                 RC=STATUS)
-            VERIFY_(STATUS)
+                 _RC)
 
             if (associated(TO3)) TO3 = 0.00
             if (associated(TTO3)) TTO3 = 0.00
@@ -1642,8 +1407,7 @@ contains
       ! Age of air
       !-----------
 
-      call MAPL_GetPointer(INTERNAL, AOA, 'AOA', RC=STATUS)
-      VERIFY_(STATUS)
+      call MAPL_GetPointer(INTERNAL, AOA, 'AOA', _RC)
 
       AOA = AOA + (DT / 86400.0)
       AOA(:, :, LM) = 0.0
@@ -1677,7 +1441,7 @@ contains
       !  All done
       !-----------
 
-      RETURN_(ESMF_SUCCESS)
+      _RETURN(_SUCCESS)
 
    contains
 
@@ -1701,23 +1465,19 @@ contains
          real, pointer, dimension(:, :) :: PCRIT_PTR
 
          if (trim(NAME) == "H2O") then
-            call MAPL_GetPointer(IMPORT, XX, 'Q', RC=STATUS)
-            VERIFY_(STATUS)
-            _ASSERT(associated(XX), 'needs informative message')
+            call MAPL_GetPointer(IMPORT, XX, 'Q', _RC)
+            _ASSERT(associated(XX), 'import Q is not allocated')
          else
-            call MAPL_GetPointer(INTERNAL, XX, NAME, RC=STATUS)
-            VERIFY_(STATUS)
-            _ASSERT(associated(XX), 'needs informative message')
-            call MAPL_GetResource(MAPL, VALUE, Label=trim(NAME) // "_FIXED_VALUE:", default=-1., RC=STATUS)
-            VERIFY_(STATUS)
+            call MAPL_GetPointer(INTERNAL, XX, NAME, _RC)
+            _ASSERT(associated(XX), 'internal '//trim(NAME)//' is not allocated')
+            call MAPL_GetResource(MAPL, VALUE, Label=trim(NAME) // "_FIXED_VALUE:", default=-1., _RC)
             if (VALUE >= 0.0) then
                XX = VALUE
                return
             end if
          end if
 
-         call MAPL_GetResource(MAPL, TAU, Label=trim(NAME) // "_RELAXTIME:", default=0.0, RC=STATUS)
-         VERIFY_(STATUS)
+         call MAPL_GetResource(MAPL, TAU, Label=trim(NAME) // "_RELAXTIME:", default=0.0, _RC)
 
          ! If there are multiple climYears, we are not allowing production and loss.
          ! -------------------------------------------------------------------------
@@ -1726,18 +1486,15 @@ contains
                print *, trim(IAm) // ": Cannot run PCHEM in P & L mode with PCHEM_STATE%climYears > 1."
                print *, "            " // trim(NAME) // "_RELAXTIME has value ", TAU
             end if
-            STATUS = 1
-            VERIFY_(STATUS)
+            _FAIL('PCHEM cannot run in P & L mode ('//trim(NAME)//'_RELAXTIME <= 0) with pchem_clim_years > 1')
          end if
 
-         call MAPL_GetPointer(EXPORT, XX_PROD, trim(NAME) // '_PROD', RC=STATUS)
-         VERIFY_(STATUS)
-         call MAPL_GetPointer(EXPORT, XX_LOSS, trim(NAME) // '_LOSS', RC=STATUS)
-         VERIFY_(STATUS)
+         call MAPL_GetPointer(EXPORT, XX_PROD, trim(NAME) // '_PROD', _RC)
+         call MAPL_GetPointer(EXPORT, XX_LOSS, trim(NAME) // '_LOSS', _RC)
 
          if (TAU <= 0.0) then ! By convention this is the prod(index 1) and loss(index 2) case
 
-            _ASSERT(trim(NAME)/="H2O", 'needs informative message')
+            _ASSERT(trim(NAME)/="H2O", 'H2O needs H2O_RELAXTIME > 0 (P & L mode for H2O only through H2O_ProdLoss)')
 
             PROD1 = PCHEM_state%MNPL(:, :, NN, 1, 1) * FAC + PCHEM_state%MNPL(:, :, NN, 1, 2) * (1. - FAC)
             LOSS1 = PCHEM_state%MNPL(:, :, NN, 2, 1) * FAC + PCHEM_state%MNPL(:, :, NN, 2, 2) * (1. - FAC)
@@ -1770,19 +1527,15 @@ contains
 
             if (trim(NAME) == "H2O") then
                if (LM == 72) then
-                  call MAPL_GetResource(MAPL, DELP, Label=trim(NAME) // "_DELP:", default=5000., RC=STATUS)
-                  VERIFY_(STATUS)
+                  call MAPL_GetResource(MAPL, DELP, Label=trim(NAME) // "_DELP:", default=5000., _RC)
                else
-                  call MAPL_GetResource(MAPL, DELP, Label=trim(NAME) // "_DELP:", default=2000., RC=STATUS)
-                  VERIFY_(STATUS)
+                  call MAPL_GetResource(MAPL, DELP, Label=trim(NAME) // "_DELP:", default=2000., _RC)
                end if
                DELP = MAX(DELP, 1.e-16) ! avoid division by zero
                if (DELP == 5000.0) then
                   ! Legacy Jason Configuration
-                  call MAPL_GetResource(MAPL, PCRIT, Label=trim(NAME) // "_PCRIT:", default=20000., RC=STATUS)
-                  VERIFY_(STATUS)
-                  allocate(WRK(IM, JM), stat=STATUS)
-                  VERIFY_(STATUS)
+                  call MAPL_GetResource(MAPL, PCRIT, Label=trim(NAME) // "_PCRIT:", default=20000., _RC)
+                  allocate(WRK(IM, JM), _STAT)
                   where (TROPP == MAPL_Undef)
                      WRK = PCRIT
                      elsewhere
@@ -1798,10 +1551,8 @@ contains
                   ! BRANCH 2: VECTORIZED COMPROMISE CONFIGURATION
                   ! Functions exactly like Branch 1 but uses custom PCRIT and DELP values.
                   ! -------------------------------------------------------------------
-                  call MAPL_GetResource(MAPL, PCRIT, Label=trim(NAME) // "_PCRIT:", default=10000., RC=STATUS)
-                  VERIFY_(STATUS)
-                  allocate(WRK(IM, JM), stat=STATUS)
-                  VERIFY_(STATUS)
+                  call MAPL_GetResource(MAPL, PCRIT, Label=trim(NAME) // "_PCRIT:", default=10000., _RC)
+                  allocate(WRK(IM, JM), _STAT)
                   where (TROPP == MAPL_Undef)
                      WRK = PCRIT
                      elsewhere
@@ -1816,25 +1567,20 @@ contains
                end if
             elseif (trim(NAME) == "OX") then
                if (LM == 72) then
-                  call MAPL_GetResource(MAPL, DELP, Label=trim(NAME) // "_DELP:", default=5000., RC=STATUS)
-                  VERIFY_(STATUS)
+                  call MAPL_GetResource(MAPL, DELP, Label=trim(NAME) // "_DELP:", default=5000., _RC)
                else
-                  call MAPL_GetResource(MAPL, DELP, Label=trim(NAME) // "_DELP:", default=2000., RC=STATUS)
-                  VERIFY_(STATUS)
+                  call MAPL_GetResource(MAPL, DELP, Label=trim(NAME) // "_DELP:", default=2000., _RC)
                end if
                DELP = MAX(DELP, 1.e-16) ! avoid division by zero
                if (DELP == 5000.0) then
                   ! Legacy Jason Configuration
-                  call MAPL_GetResource(MAPL, PCRIT, Label=trim(NAME) // "_PCRIT:", default=1.e+16, RC=STATUS)
-                  VERIFY_(STATUS)
+                  call MAPL_GetResource(MAPL, PCRIT, Label=trim(NAME) // "_PCRIT:", default=1.e+16, _RC)
                   LOSS_INT = (1. / TAU) * MAX(MIN((PCRIT - PL) / DELP, 1.0), 0.0)
                else
-                  call MAPL_GetResource(MAPL, TROPP_OFFSET, Label=trim(NAME) // "_TROPP_OFFSET:", default=0.25, RC=&
-                       STATUS)
-                  VERIFY_(STATUS)
+                  call MAPL_GetResource(MAPL, TROPP_OFFSET, Label=trim(NAME) // "_TROPP_OFFSET:", default=0.25, &
+                       _RC)
 
-                  allocate(PCRIT_LOCAL(IM, JM), stat=STATUS)
-                  VERIFY_(STATUS)
+                  allocate(PCRIT_LOCAL(IM, JM), _STAT)
 
                   ! 1. Vectorized boundary array setup using native 2D array syntax
                   where (TROPP == MAPL_Undef)
@@ -1843,8 +1589,7 @@ contains
                      PCRIT_LOCAL = MIN(25000.0, MAX(7500.0, TROPP * TROPP_OFFSET))
                   end where
 
-                  call MAPL_GetPointer(EXPORT, PCRIT_PTR, trim(NAME) // "_PCRIT", RC=STATUS)
-                  VERIFY_(STATUS)
+                  call MAPL_GetPointer(EXPORT, PCRIT_PTR, trim(NAME) // "_PCRIT", _RC)
                   if (associated(PCRIT_PTR)) PCRIT_PTR = PCRIT_LOCAL
 
                   ! 2. Vectorized vertical loop level processing
@@ -1860,11 +1605,9 @@ contains
                end if
             else
                ! relaxed by TAU everywhere
-               call MAPL_GetResource(MAPL, DELP, Label=trim(NAME) // "_DELP:", default=5000., RC=STATUS)
-               VERIFY_(STATUS)
+               call MAPL_GetResource(MAPL, DELP, Label=trim(NAME) // "_DELP:", default=5000., _RC)
                DELP = MAX(DELP, 1.e-16) ! avoid division by zero
-               call MAPL_GetResource(MAPL, PCRIT, Label=trim(NAME) // "_PCRIT:", default=1.e+16, RC=STATUS)
-               VERIFY_(STATUS)
+               call MAPL_GetResource(MAPL, PCRIT, Label=trim(NAME) // "_PCRIT:", default=1.e+16, _RC)
                LOSS_INT = (1. / TAU) * MAX(MIN((PCRIT - PL) / DELP, 1.0), 0.0)
             end if
 
@@ -1878,14 +1621,12 @@ contains
          if (associated(XX_LOSS)) XX_LOSS = -LOSS_INT * XX
 
          if (trim(NAME) == 'OX') then
-            call MAPL_GetPointer(EXPORT, OX_TEND, 'OX_TEND', RC=STATUS)
-            VERIFY_(STATUS)
+            call MAPL_GetPointer(EXPORT, OX_TEND, 'OX_TEND', _RC)
             if (associated(OX_TEND)) OX_TEND = (PROD_INT - LOSS_INT * XX)
          end if
 
          if (trim(NAME) == 'H2O') then
-            call MAPL_GetPointer(EXPORT, H2O_TEND, 'H2O_TEND', RC=STATUS)
-            VERIFY_(STATUS)
+            call MAPL_GetPointer(EXPORT, H2O_TEND, 'H2O_TEND', _RC)
             if (associated(H2O_TEND)) H2O_TEND = (PROD_INT - LOSS_INT * XX)
          end if
 
@@ -1910,17 +1651,13 @@ contains
          real, allocatable, dimension(:, :) :: PCRIT_LOCAL, DELP_LOCAL
          real, pointer, dimension(:, :) :: PCRIT_PTR
 
-         call MAPL_GetPointer(IMPORT, XX, 'Q', RC=STATUS)
-         VERIFY_(STATUS)
-         ASSERT_(associated(XX))
+         call MAPL_GetPointer(IMPORT, XX, 'Q', _RC)
+         _ASSERT(associated(XX), 'import Q is not allocated')
 
-         call MAPL_GetResource(MAPL, TAU, Label=trim(NAME) // "_RELAXTIME:", default=0.0, RC=STATUS)
-         VERIFY_(STATUS)
+         call MAPL_GetResource(MAPL, TAU, Label=trim(NAME) // "_RELAXTIME:", default=0.0, _RC)
 
-         call MAPL_GetPointer(EXPORT, XX_PROD, trim(NAME) // '_PROD', RC=STATUS)
-         VERIFY_(STATUS)
-         call MAPL_GetPointer(EXPORT, XX_LOSS, trim(NAME) // '_LOSS', RC=STATUS)
-         VERIFY_(STATUS)
+         call MAPL_GetPointer(EXPORT, XX_PROD, trim(NAME) // '_PROD', _RC)
+         call MAPL_GetPointer(EXPORT, XX_LOSS, trim(NAME) // '_LOSS', _RC)
 
          PROD1 = PCHEM_state%H2OprRate(:, :, 1) * FAC + PCHEM_state%H2OprRate(:, :, 2) * (1. - FAC)
          LOSS1 = PCHEM_state%H2OlsRate(:, :, 1) * FAC + PCHEM_state%H2OlsRate(:, :, 2) * (1. - FAC)
@@ -1937,20 +1674,15 @@ contains
          end do
 
          if (LM == 72) then
-            call MAPL_GetResource(MAPL, DELP, Label=trim(NAME) // "_DELP:", default=5000., RC=STATUS)
-            VERIFY_(STATUS)
-            call MAPL_GetResource(MAPL, PCRIT, Label=trim(NAME) // "_PCRIT:", default=20000., RC=STATUS)
-            VERIFY_(STATUS)
+            call MAPL_GetResource(MAPL, DELP, Label=trim(NAME) // "_DELP:", default=5000., _RC)
+            call MAPL_GetResource(MAPL, PCRIT, Label=trim(NAME) // "_PCRIT:", default=20000., _RC)
          else
-            call MAPL_GetResource(MAPL, DELP, Label=trim(NAME) // "_DELP:", default=2000., RC=STATUS)
-            VERIFY_(STATUS)
-            call MAPL_GetResource(MAPL, PCRIT, Label=trim(NAME) // "_PCRIT:", default=10000., RC=STATUS)
-            VERIFY_(STATUS)
+            call MAPL_GetResource(MAPL, DELP, Label=trim(NAME) // "_DELP:", default=2000., _RC)
+            call MAPL_GetResource(MAPL, PCRIT, Label=trim(NAME) // "_PCRIT:", default=10000., _RC)
          end if
          DELP = MAX(DELP, 1.e-16) ! avoid division by zero
          ! Allocate working array for tropopause pressure
-         allocate(WRK(IM, JM), stat=STATUS)
-         VERIFY_(STATUS)
+         allocate(WRK(IM, JM), _STAT)
          ! Set tropopause pressure, using PCRIT where undefined
          where (TROPP == MAPL_Undef)
             WRK = PCRIT
@@ -1962,8 +1694,7 @@ contains
             WRK = MIN(WRK, PCRIT, 10000.0)
          end if
          ! Optional: Export the effective critical pressure for diagnostics
-         call MAPL_GetPointer(EXPORT, PCRIT_PTR, trim(NAME) // "_PCRIT", RC=STATUS)
-         VERIFY_(STATUS)
+         call MAPL_GetPointer(EXPORT, PCRIT_PTR, trim(NAME) // "_PCRIT", _RC)
          if (associated(PCRIT_PTR)) PCRIT_PTR = WRK
          ! ============================================================
          ! Create smooth vertical transition factor
@@ -1984,8 +1715,7 @@ contains
          if (associated(XX_LOSS)) XX_LOSS = -LOSS_INT * XX
 
          if (trim(NAME) == 'H2O') then
-            call MAPL_GetPointer(EXPORT, H2O_TEND, 'H2O_TEND', RC=STATUS)
-            VERIFY_(STATUS)
+            call MAPL_GetPointer(EXPORT, H2O_TEND, 'H2O_TEND', _RC)
             if (associated(H2O_TEND)) H2O_TEND = (PROD_INT - LOSS_INT * XX)
          end if
 
@@ -2046,8 +1776,7 @@ contains
       ! -----------------------------------------------------------
 
       IAm = "AINC_UPDATE"
-      call ESMF_GridCompGet(GC, NAME=COMP_NAME, RC=STATUS)
-      VERIFY_(STATUS)
+      call ESMF_GridCompGet(GC, NAME=COMP_NAME, _RC)
       IAm = trim(COMP_NAME) // IAm
 
       if (MAPL_AM_I_ROOT()) then
@@ -2057,8 +1786,7 @@ contains
       ! Retrieve the pointer to the state
       !----------------------------------
 
-      call MAPL_GetObjectFromGC(GC, MAPL, RC=STATUS)
-      VERIFY_(STATUS)
+      call MAPL_GetObjectFromGC(GC, MAPL, _RC)
 
       ! Local aliases to the state, grid, and configuration
       ! ---------------------------------------------------
@@ -2072,14 +1800,11 @@ contains
            LONS=LONS, LATS=LATS, &
            ORBIT=ORBIT, &
            INTERNAL_ESMF_STATE=INTERNAL, &
-           RC=STATUS)
-      VERIFY_(STATUS)
+           _RC)
 
-      call ESMF_GridCompGet(GC, grid=grid, RC=STATUS)
-      VERIFY_(STATUS)
+      call ESMF_GridCompGet(GC, grid=grid, _RC)
 
-      call ESMF_ClockGet(CLOCK, TIMESTEP=DELT, RC=STATUS)
-      VERIFY_(STATUS)
+      call ESMF_ClockGet(CLOCK, TIMESTEP=DELT, _RC)
 
       ! **********************************************************************
       ! ****               Get Pointers to BKG Import Data                ****
@@ -2090,27 +1815,23 @@ contains
       end if
 #endif
 
-      call MAPL_GetResource(MAPL, SUNFLAG, 'SUN_FLAG:', default=0, RC=STATUS)
-      VERIFY_(STATUS)
+      call MAPL_GetResource(MAPL, SUNFLAG, 'SUN_FLAG:', default=0, _RC)
 
       !   Get pointers to import variables
       !   --------------------------------
-      call MAPL_GetPointer(IMPORT, do3, 'O3AINC', RC=STATUS)
-      VERIFY_(STATUS)
-      call MAPL_GetPointer(IMPORT, PLE, 'PLE', RC=STATUS)
-      VERIFY_(STATUS)
+      call MAPL_GetPointer(IMPORT, do3, 'O3AINC', _RC)
+      call MAPL_GetPointer(IMPORT, PLE, 'PLE', _RC)
 
       !   Get pointers to internal variables
       !   ----------------------------------
-      call MAPL_GetPointer(INTERNAL, OX, 'OX', RC=STATUS)
-      VERIFY_(STATUS)
+      call MAPL_GetPointer(INTERNAL, OX, 'OX', _RC)
 
-      allocate(ro3ox(IM, JM, LM))
-      allocate(PL(IM, JM, LM))
+      allocate(ro3ox(IM, JM, LM), _STAT)
+      allocate(PL(IM, JM, LM), _STAT)
 
-      allocate(ZTH(IM, JM))
-      allocate(ZTHN(IM, JM))
-      allocate(SLR(IM, JM))
+      allocate(ZTH(IM, JM), _STAT)
+      allocate(ZTHN(IM, JM), _STAT)
+      allocate(SLR(IM, JM), _STAT)
 
       call MAPL_SunGetInsolation(LONS, LATS, &
            ORBIT, ZTH, SLR, &
@@ -2118,8 +1839,7 @@ contains
            CLOCK=CLOCK, &
       !                              TIME  = SUNFLAG, &
       !                              ZTHN = ZTHN,     &
-           RC=STATUS)
-      VERIFY_(STATUS)
+           _RC)
 
       ZTH = MAX(ZTH, 0.0)
       ro3ox = 1.0
@@ -2139,6 +1859,7 @@ contains
 
       deallocate(ro3ox)
 
+      _RETURN(_SUCCESS)
    end subroutine AINC_UPDATE
 
    subroutine INTERP_NO_EXTRAP(OY, OX, IY, IX)
