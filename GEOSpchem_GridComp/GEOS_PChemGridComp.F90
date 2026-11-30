@@ -101,16 +101,16 @@ module GEOS_PChemGridCompMod
    !           Pressure interval over which the relaxation to climatology is ramped-in. This is
    !         ignored if {\it{name}}\_RELAXTIME: is ignored or if {\it{name}}\_RELAXTIME: is $<= 0$
    !         {\it{name}} can be any of OX, CH4, N2O, CFC11, CFC12, HCFC22.
-   !     >> {\it{name}}\_FRIENDLIES:     self              string    none
-   !           String of colon separated component names to which this species is Friendly.
-   !         {\it{name}} can be any of OX, CH4, N2O, CFC11, CFC12, HCFC22
-   !     >> AOA\_FRIENDLIES:           'DYNAMICS:TURBULENCE'  string     none
-   !           String of colon separated component names to which Age-of-Air is Friendly.
+   !     >> {\it{name}}\_SERVICES:       []                 list      none
+   !           Services this species subscribes to, any of TRADV, TRDIFF, MTR, TRANA
+   !         (MAPL2: {\it{name}}\_FRIENDLIES, component names DYNAMICS, TURBULENCE, MOIST,
+   !         ANALYSIS). {\it{name}} can be any of OX, CH4, N2O, CFC11, CFC12, HCFC22, AOA.
    !
    ! !USES:
 
    use ESMF
    use MAPL
+   use gFTL2_StringVector, only: StringVector
    use Chem_RegistryMod
    use netcdf
 
@@ -154,11 +154,14 @@ module GEOS_PChemGridCompMod
 
       integer :: dayOfMonth = -1
       type(ESMF_Time) :: lastTimeHere
+
+      ! Solar orbit, created in Initialize (MAPL2 got it with MAPL_Get(MAPL, ORBIT=),
+      ! which has no MAPL3 counterpart; as Solar)
+      type(MAPL_SunOrbit) :: orbit
    end type T_Pchem_STATE
 
-   type Pchem_WRAP
-      type(T_Pchem_STATE), pointer :: PTR
-   end type Pchem_WRAP
+   ! Name under which T_Pchem_STATE is attached to the component as a private state
+   character(*), parameter :: PRIVATE_STATE = 'Pchem_state'
 
 contains
 
@@ -174,12 +177,12 @@ contains
 
    ! !INTERFACE:
 
-   subroutine SetServices(GC, RC)
+   subroutine SetServices(gc, rc)
 
       ! !ARGUMENTS:
 
-      type(ESMF_GridComp), intent(inout) :: GC ! gridded component
-      integer, optional :: RC ! return code
+      type(ESMF_GridComp) :: gc ! gridded component
+      integer, intent(out) :: rc ! return code
 
       !EOP
 
@@ -193,22 +196,25 @@ contains
 
       ! Local derived type aliases
 
-      type(ESMF_Config) :: CF
-
-      type(T_Pchem_STATE), pointer :: PCHEM_state
-      type(T_Pchem_STATE) :: DUMMY
-      type(Pchem_WRAP) :: wrap
       type(Chem_Registry) :: chemReg
-      character(len=ESMF_MAXSTR) :: OXFRIENDLY
-      character(len=ESMF_MAXSTR) :: N2OFRIENDLY
-      character(len=ESMF_MAXSTR) :: CFC11FRIENDLY
-      character(len=ESMF_MAXSTR) :: CFC12FRIENDLY
-      character(len=ESMF_MAXSTR) :: HCFC22FRIENDLY
-      character(len=ESMF_MAXSTR) :: CH4FRIENDLY
-      character(len=ESMF_MAXSTR) :: AOAFRIENDLY
+      type(ESMF_HConfig) :: hconfig
 
-      character(len=ESMF_MAXSTR) :: FRIENDLIES
-      character(len=ESMF_MAXSTR) :: providerName
+      ! Services each internal subscribes to (<X>_SERVICES; MAPL2: <X>_FRIENDLIES)
+      type(StringVector) :: OX_SERVICES
+      type(StringVector) :: N2O_SERVICES
+      type(StringVector) :: CFC11_SERVICES
+      type(StringVector) :: CFC12_SERVICES
+      type(StringVector) :: HCFC22_SERVICES
+      type(StringVector) :: CH4_SERVICES
+      type(StringVector) :: AOA_SERVICES
+
+      character(len=:), allocatable :: providerName
+
+      ! Internals to subscribe to each service (the service_items of its import)
+      type(StringVector) :: ADVECTED ! TRADV  (MAPL2: FRIENDLYTO DYNAMICS)
+      type(StringVector) :: DIFFUSED ! TRDIFF (MAPL2: FRIENDLYTO TURBULENCE)
+      type(StringVector) :: CONVECTED ! MTR    (MAPL2: FRIENDLYTO MOIST)
+      type(StringVector) :: ANALYZED ! TRANA  (MAPL2: FRIENDLYTO ANALYSIS)
 
       logical :: Doing_RATs
       integer :: IO3AINC
@@ -220,7 +226,7 @@ contains
       ! Get my name and set-up traceback handle
       ! ---------------------------------------
 
-      call ESMF_GridCompGet(GC, NAME=COMP_NAME, _RC)
+      call ESMF_GridCompGet(gc, NAME=COMP_NAME, _RC)
       IAm = trim(COMP_NAME) // '::SetServices'
 
       !   Start by loading the Chem Registry
@@ -228,79 +234,60 @@ contains
       chemReg = Chem_RegistryCreate(STATUS)
       _VERIFY(STATUS)
 
-      !   If not doing PChem, use GEOS Generic stubs from this point on
-      !   -------------------------------------------------------------
+      !   If not doing PChem, register nothing (MAPL2: GEOS Generic stubs only)
+      !   ---------------------------------------------------------------------
       if (.not. chemReg%doing_PC) then
-         call MAPL_GenericSetServices(GC, _RC)
          call Chem_RegistryDestroy(chemReg, _RC)
          if (MAPL_AM_I_ROOT()) &
               print *, trim(IAm) // ': not ACTIVE, defaulting to GG stubs...'
          _RETURN(_SUCCESS)
       end if
 
-      ! Get the configuration
-      ! ---------------------
-
-      call ESMF_GridCompGet(GC, CONFIG=CF, _RC)
-
-      call ESMF_ConfigGetAttribute(CF, IO3AINC, Label='ALLOW_PCHEM_AINC_UPDATE:', default=0, _RC)
+      call MAPL_GridCompGetResource(gc, 'ALLOW_PCHEM_AINC_UPDATE', IO3AINC, default=0, _RC)
 
       ! Set the Initialize and Run entry point
       ! --------------------------------------
 
-      call MAPL_GridCompSetEntryPoint(GC, ESMF_METHOD_INITIALIZE, Initialize, _RC)
+      call MAPL_GridCompSetEntryPoint(gc, ESMF_METHOD_INITIALIZE, Initialize, _RC)
 
-      call MAPL_GridCompSetEntryPoint(GC, ESMF_METHOD_RUN, Run, _RC)
+      call MAPL_GridCompSetEntryPoint(gc, ESMF_METHOD_RUN, Run, phase_name='run', _RC)
 
+      ! Second run phase (MAPL2: second ESMF_METHOD_RUN, phase 2); offline use only
       if (IO3AINC/=0) then
-         call MAPL_GridCompSetEntryPoint(GC, ESMF_METHOD_RUN, AINC_UPDATE, _RC)
+         call MAPL_GridCompSetEntryPoint(gc, ESMF_METHOD_RUN, AINC_UPDATE, phase_name='ainc_update', _RC)
       end if
 
-      ! Allocate this instance of the internal state and put it in wrapper.
-      ! -------------------------------------------------------------------
+      ! Allocate this instance of the internal state and attach it to the GC
+      ! ---------------------------------------------------------------------
 
-      allocate(PCHEM_state, _STAT)
-
-      wrap%PTR => PCHEM_state
-      PCHEM_state = DUMMY
-
-      ! Save pointer to the wrapped internal state in the GC
-      ! ----------------------------------------------------
-
-      call ESMF_UserCompSetInternalState(GC, 'Pchem_state', wrap, _RC)
+      _SET_NAMED_PRIVATE_STATE(gc, T_Pchem_STATE, PRIVATE_STATE)
 
       ! Set the state variable specs.
       ! -----------------------------
 
-      FRIENDLIES = trim(COMP_NAME)
-
-      call ESMF_ConfigGetAttribute(CF, OXFRIENDLY, Label='OX_FRIENDLIES:',&
-           default=FRIENDLIES,&
-           _RC)
-
-      call ESMF_ConfigGetAttribute(CF, N2OFRIENDLY, Label='N2O_FRIENDLIES:',&
-           default=FRIENDLIES,&
-           _RC)
-
-      call ESMF_ConfigGetAttribute(CF, CFC11FRIENDLY, Label='CFC11_FRIENDLIES:',&
-           default=FRIENDLIES,&
-           _RC)
-
-      call ESMF_ConfigGetAttribute(CF, CFC12FRIENDLY, Label='CFC12_FRIENDLIES:',&
-           default=FRIENDLIES,&
-           _RC)
-
-      call ESMF_ConfigGetAttribute(CF, HCFC22FRIENDLY, Label='HCFC22_FRIENDLIES:',&
-           default=FRIENDLIES,&
-           _RC)
-
-      call ESMF_ConfigGetAttribute(CF, CH4FRIENDLY, Label='CH4_FRIENDLIES:',&
-           default=FRIENDLIES,&
-           _RC)
-
-      call ESMF_ConfigGetAttribute(CF, AOAFRIENDLY, Label='AOA_FRIENDLIES:',&
-           default=FRIENDLIES,&
-           _RC)
+      ! Services each internal subscribes to, one list per species, replacing MAPL2's
+      ! <X>_FRIENDLIES (mapl3-friendlies-to-services.md). For example
+      !    OX_SERVICES: [TRADV, TRDIFF, MTR, TRANA]
+      ! A missing key means no subscriptions (MAPL2's default, PCHEM's own name, made
+      ! the internal friendly to no other component).
+      !
+      ! TODO: per-service lists are recommended over these per-species lists:
+      !    TRADV_ITEMS: [OX, N2O, CFC11, CFC12, HCFC22, CH4]
+      !    TRANA_ITEMS: [OX]
+      ! Each list is then the service_items of its import as read
+      ! (MAPL_HConfigAsStringVector), with no sorting by add_services, the same form
+      ! MAPL3 configurable components use (TRADV: {class: service, items: [...]});
+      ! the ANALYSIS_OX_PROVIDER check becomes "TRANA_ITEMS contains OX", and a
+      ! listed species that is not an internal (RATS_PROVIDER not PCHEM) should fail.
+      ! A MAPL2 configuration converts by transposing the seven <X>_FRIENDLIES lines.
+      call MAPL_GridCompGet(gc, hconfig=hconfig, _RC)
+      OX_SERVICES = get_services(hconfig, 'OX_SERVICES', _RC)
+      N2O_SERVICES = get_services(hconfig, 'N2O_SERVICES', _RC)
+      CFC11_SERVICES = get_services(hconfig, 'CFC11_SERVICES', _RC)
+      CFC12_SERVICES = get_services(hconfig, 'CFC12_SERVICES', _RC)
+      HCFC22_SERVICES = get_services(hconfig, 'HCFC22_SERVICES', _RC)
+      CH4_SERVICES = get_services(hconfig, 'CH4_SERVICES', _RC)
+      AOA_SERVICES = get_services(hconfig, 'AOA_SERVICES', _RC)
 
       !BOS
 
@@ -311,7 +298,7 @@ contains
       ! TRCHEM: the quantities other components let chemistry update in place (MAPL2:
       ! FRIENDLYTO=CHEMISTRY). Moist subscribes its Q; Run updates it with the water
       ! production and loss. Replaces MAPL2's Q import.
-      call MAPL_GridCompAddSpec(GC, &
+      call MAPL_GridCompAddSpec(gc, &
            state_intent=ESMF_STATEINTENT_EXPORT, &
            short_name='TRCHEM', &
            standard_name='chemically_updated_quantities', &
@@ -320,29 +307,27 @@ contains
       ! !INTERNAL STATE:
 
       ! For odd-oxygen only:  Ox is the second member of the analysis bundle, and
-      ! if the ANALYSIS_OX_PROVIDER is PCHEM, Ox must be friendly to "ANALYSIS".
-      ! If Ox is not in TRANA, AGCM will fail after it counts the number of members
-      ! in TRANA [ASSERT(NumFriendly == 2)].
+      ! if the ANALYSIS_OX_PROVIDER is PCHEM, Ox must subscribe to TRANA (MAPL2: be
+      ! friendly to "ANALYSIS"). If Ox is not in TRANA, AGCM will fail after it counts
+      ! the number of members in TRANA [ASSERT(NumFriendly == 2)].
       ! --------------------------------------------------------------------------
 
-      call ESMF_ConfigGetAttribute(CF, providerName, default="PCHEM", &
-           Label="ANALYSIS_OX_PROVIDER:", _RC)
+      call MAPL_GridCompGetResource(gc, 'ANALYSIS_OX_PROVIDER', providerName, default='PCHEM', _RC)
 
-      if (providerName == "PCHEM" .and. (INDEX(OXFRIENDLY, "ANALYSIS") == 0)) then
+      if (providerName == "PCHEM" .and. .not. contains_item(OX_SERVICES, 'TRANA')) then
          if (MAPL_AM_I_ROOT()) then
             print *, " "
-            print *, trim(IAm) // ": OX_FRIENDLIES in AGCM.tmpl invalid."
-            print *, "      You must at least specificy:  OX_FRIENDLIES:ANALYSIS"
-            print *, "      You may also add other component if desired. Example: DYNAMICS:ANALYSIS."
+            print *, trim(IAm) // ": OX_SERVICES invalid."
+            print *, "      You must at least specify:  OX_SERVICES: [TRANA]"
+            print *, "      You may also add other services if desired. Example: [TRADV, TRANA]."
             print *, " "
          end if
-         _FAIL('OX_FRIENDLIES must include ANALYSIS when ANALYSIS_OX_PROVIDER is PCHEM')
+         _FAIL('OX_SERVICES must include TRANA when ANALYSIS_OX_PROVIDER is PCHEM')
       end if
 
       ! Add species to the internal state only if PCHEM is the RATS provider
       ! --------------------------------------------------------------------
-      call ESMF_ConfigGetAttribute(CF, providerName, default="PCHEM", &
-           Label="RATS_PROVIDER:", _RC)
+      call MAPL_GridCompGetResource(gc, 'RATS_PROVIDER', providerName, default='PCHEM', _RC)
 
       if (providerName == "PCHEM") then
          Doing_RATs = .true.
@@ -352,6 +337,30 @@ contains
 
 #include "PChem_Internal___.h"
 
+      ! Service subscriptions (replace MAPL2's FRIENDLYTO=<X>_FRIENDLIES on the
+      ! internals). The six species are internals only if PCHEM is the RATS
+      ! provider, so their lists are used only then (MAPL2 likewise ignored their
+      ! friendlies); AOA always is.
+      ! ---------------------------------------------------------------------------
+      if (Doing_RATs) then
+         call add_services('OX', OX_SERVICES, ADVECTED, DIFFUSED, CONVECTED, ANALYZED, _RC)
+         call add_services('N2O', N2O_SERVICES, ADVECTED, DIFFUSED, CONVECTED, ANALYZED, _RC)
+         call add_services('CFC11', CFC11_SERVICES, ADVECTED, DIFFUSED, CONVECTED, ANALYZED, _RC)
+         call add_services('CFC12', CFC12_SERVICES, ADVECTED, DIFFUSED, CONVECTED, ANALYZED, _RC)
+         call add_services('HCFC22', HCFC22_SERVICES, ADVECTED, DIFFUSED, CONVECTED, ANALYZED, _RC)
+         call add_services('CH4', CH4_SERVICES, ADVECTED, DIFFUSED, CONVECTED, ANALYZED, _RC)
+      end if
+      call add_services('AOA', AOA_SERVICES, ADVECTED, DIFFUSED, CONVECTED, ANALYZED, _RC)
+
+      ! Advection: DynCore's TRADV
+      call add_service_import(gc, 'TRADV', 'advected_quantities', ADVECTED, _RC)
+      ! Turbulent diffusion: placeholder name (as Moist), Turbulence is not ported
+      call add_service_import(gc, 'TRDIFF', 'turbulently_diffused_quantities', DIFFUSED, _RC)
+      ! Convective transport: Moist's MTR
+      call add_service_import(gc, 'MTR', 'tracers_for_moist', CONVECTED, _RC)
+      ! Analysis: MAPL2's TRANA bundle name (as Moist), the AGCM is not ported
+      call add_service_import(gc, 'TRANA', 'analyzed_quantities', ANALYZED, _RC)
+
       ! !EXPORT STATE:
 
       ! Add species exports only if PCHEM is the RATS provider
@@ -359,18 +368,6 @@ contains
 #include "PChem_Export___.h"
 
       !EOS
-
-      ! Set the Profiling timers
-      ! ------------------------
-      call MAPL_TimerAdd(GC, NAME="RUN", _RC)
-      call MAPL_TimerAdd(GC, NAME="-Read Species", _RC)
-      call MAPL_TimerAdd(GC, NAME="INITIALIZE", _RC)
-      call MAPL_TimerAdd(GC, NAME="-Read Header", _RC)
-
-      ! Generic Set Services
-      ! --------------------
-
-      call MAPL_GenericSetServices(GC, _RC)
 
       _RETURN(_SUCCESS)
 
@@ -392,15 +389,15 @@ contains
 
    ! !INTERFACE:
 
-   subroutine Initialize(GC, IMPORT, EXPORT, CLOCK, RC)
+   subroutine Initialize(gc, import, export, clock, rc)
 
       ! !ARGUMENTS:
 
-      type(ESMF_GridComp), intent(inout) :: GC ! Gridded component
-      type(ESMF_State), intent(inout) :: IMPORT ! Import state
-      type(ESMF_State), intent(inout) :: EXPORT ! Export state
-      type(ESMF_Clock), intent(inout) :: CLOCK ! The clock
-      integer, optional, intent(out) :: RC ! Error code
+      type(ESMF_GridComp) :: gc ! Gridded component
+      type(ESMF_State) :: import ! Import state
+      type(ESMF_State) :: export ! Export state
+      type(ESMF_Clock) :: clock ! The clock
+      integer, intent(out) :: rc ! Error code
 
       !EOP
 
@@ -412,26 +409,35 @@ contains
 
       ! Local derived type aliases
 
-      type(MAPL_MetaComp), pointer :: MAPL
       type(T_Pchem_STATE), pointer :: PCHEM_state
-      type(Pchem_WRAP) :: wrap
-      type(ESMF_DELayout) :: layout
       type(ESMF_Time) :: PRVMONTH
-      type(ESMF_State) :: INTERNAL
       type(ESMF_Alarm) :: PCHEM_ALARM
       type(ESMF_VM) :: VM
+#ifdef PRINT_STATES
+      type(ESMF_State) :: INTERNAL
+#endif
 
-      character(len=ESMF_MAXSTR) :: PCHEMFILE
-      character(len=ESMF_MAXSTR) :: providerName
-      real, pointer :: LATS(:, :)
+      character(len=:), allocatable :: PCHEMFILE
+      character(len=:), allocatable :: providerName
       integer :: UNIT
       integer :: NSPECIES
-      integer :: IM, JM, LM
-      integer :: dimid, varid, climYears, comm, info
+      integer :: dimid, varid, climYears
       logical :: Doing_RATs
 
       integer :: H2O_ProdLoss
       logical :: USE_H2O_ProdLoss
+
+      ! Orbital parameters: labels and defaults of MAPL_SunOrbitCreateFromConfig
+      ! (base/SunOrbit.F90), read with MAPL_GridCompGetResource as Solar does, since
+      ! that function needs an ESMF_Config
+      real :: eccentricity, obliquity, perihelion
+      integer :: equinox
+      logical :: eot, orbit_anal2b
+      integer :: orb2b_ref_yyyymmdd, orb2b_ref_hhmmss
+      integer :: orb2b_equinox_yyyymmdd, orb2b_equinox_hhmmss
+      real :: orb2b_yearlen, orb2b_ecc_ref, orb2b_ecc_rate
+      real :: orb2b_obq_ref, orb2b_obq_rate
+      real :: orb2b_lambdap_ref, orb2b_lambdap_rate
 
       !=============================================================================
 
@@ -440,46 +446,56 @@ contains
       ! Get the target components name and set-up traceback handle.
       ! -----------------------------------------------------------
 
-      call ESMF_GridCompGet(GC, NAME=COMP_NAME, VM=VM, _RC)
+      call ESMF_GridCompGet(gc, NAME=COMP_NAME, VM=VM, _RC)
       IAm = trim(COMP_NAME) // '::Initialize'
-
-      ! Get my internal MAPL_Generic state
-      !-----------------------------------
-
-      call MAPL_GetObjectFromGC(GC, MAPL, _RC)
 
       ! Start timer
       !------------
 
-      call MAPL_TimerOn(MAPL, "INITIALIZE")
+      call MAPL_GridCompTimerStart(gc, "INITIALIZE", _RC)
 
       ! Get my private state from the component
       !----------------------------------------
 
-      call ESMF_UserCompGetInternalState(GC, 'Pchem_state', wrap, _RC)
+      _GET_NAMED_PRIVATE_STATE(gc, T_Pchem_STATE, PRIVATE_STATE, PCHEM_state)
 
-      PCHEM_state => wrap%PTR
+      call MAPL_GridCompTimerStart(gc, "TOTAL", _RC)
 
-      ! Call Generic Initialize
-      !------------------------
+      ! Solar orbit (MAPL2: created by MAPL from the same resources, fetched in Run
+      ! with MAPL_Get(MAPL, ORBIT=)); as Solar's Initialize
+      !-----------------------------------------------------------------------------
 
-      call MAPL_GenericInitialize(GC, IMPORT, EXPORT, CLOCK, _RC)
+      call MAPL_GridCompGetResource(gc, "ECCENTRICITY", eccentricity, default=0.0167, _RC)
+      call MAPL_GridCompGetResource(gc, "OBLIQUITY", obliquity, default=23.45, _RC)
+      call MAPL_GridCompGetResource(gc, "PERIHELION", perihelion, default=102.0, _RC)
+      call MAPL_GridCompGetResource(gc, "EQUINOX", equinox, default=80, _RC)
+      call MAPL_GridCompGetResource(gc, "EOT", eot, default=.false., _RC)
+      call MAPL_GridCompGetResource(gc, "ORBIT_ANAL2B", orbit_anal2b, default=.false., _RC)
+      call MAPL_GridCompGetResource(gc, "ORB2B_YEARLEN", orb2b_yearlen, default=365.2596, _RC)
+      call MAPL_GridCompGetResource(gc, "ORB2B_REF_YYYYMMDD", orb2b_ref_yyyymmdd, default=20000101, _RC)
+      call MAPL_GridCompGetResource(gc, "ORB2B_REF_HHMMSS", orb2b_ref_hhmmss, default=115856, _RC)
+      call MAPL_GridCompGetResource(gc, "ORB2B_ECC_REF", orb2b_ecc_ref, default=0.016710, _RC)
+      call MAPL_GridCompGetResource(gc, "ORB2B_ECC_RATE", orb2b_ecc_rate, default=-4.2e-5, _RC)
+      call MAPL_GridCompGetResource(gc, "ORB2B_OBQ_REF", orb2b_obq_ref, default=23.44, _RC)
+      call MAPL_GridCompGetResource(gc, "ORB2B_OBQ_RATE", orb2b_obq_rate, default=-1.3e-2, _RC)
+      call MAPL_GridCompGetResource(gc, "ORB2B_LAMBDAP_REF", orb2b_lambdap_ref, default=282.947, _RC)
+      call MAPL_GridCompGetResource(gc, "ORB2B_LAMBDAP_RATE", orb2b_lambdap_rate, default=1.7195, _RC)
+      call MAPL_GridCompGetResource(gc, "ORB2B_EQUINOX_YYYYMMDD", orb2b_equinox_yyyymmdd, default=20000320, _RC)
+      call MAPL_GridCompGetResource(gc, "ORB2B_EQUINOX_HHMMSS", orb2b_equinox_hhmmss, default=73500, _RC)
 
-      call MAPL_TimerOn(MAPL, "TOTAL")
-
-      ! Get latitudes from generic state.
-      !----------------------------------
-
-      call MAPL_Get(MAPL, &
-           layout=layout, &
-           LATS=LATS, &
-           IM=IM, JM=JM, LM=LM, &
-           INTERNAL_ESMF_STATE=INTERNAL, &
-           _RC)
+      PCHEM_state%orbit = MAPL_SunOrbitCreate( &
+           clock, eccentricity, obliquity, perihelion, equinox, &
+           eot, orbit_anal2b, orb2b_yearlen, &
+           orb2b_ref_yyyymmdd, orb2b_ref_hhmmss, &
+           orb2b_ecc_ref, orb2b_ecc_rate, &
+           orb2b_obq_ref, orb2b_obq_rate, &
+           orb2b_lambdap_ref, orb2b_lambdap_rate, &
+           orb2b_equinox_yyyymmdd, orb2b_equinox_hhmmss, &
+           FIX_SUN=.false., _RC)
 
       ! Is PCHEM the RATs provider?
       ! ---------------------------
-      call MAPL_GetResource(MAPL, providerName, Label="RATS_PROVIDER:", default="PCHEM", _RC)
+      call MAPL_GridCompGetResource(gc, 'RATS_PROVIDER', providerName, default='PCHEM', _RC)
 
       if (providerName == "PCHEM") then
          Doing_RATs = .true.
@@ -492,18 +508,18 @@ contains
          ! Get file for monthly climatology of production rates and loss frequencies.
          !---------------------------------------------------------------------------
 
-         call MAPL_GetResource(MAPL, PCHEMFILE, 'pchem_clim:', default='pchem_clim.dat', _RC)
+         call MAPL_GridCompGetResource(gc, 'pchem_clim', PCHEMFILE, default='pchem_clim.dat', _RC)
 
          ! Let us know if the above file contains more than one year of data
          !------------------------------------------------------------------
 
-         call MAPL_GetResource(MAPL, PCHEM_state%climYears, 'pchem_clim_years:', default=1, _RC)
+         call MAPL_GridCompGetResource(gc, 'pchem_clim_years', PCHEM_state%climYears, default=1, _RC)
 
-         call MAPL_GetResource(MAPL, H2O_ProdLoss, 'H2O_ProdLoss:', default=0, _RC)
+         call MAPL_GridCompGetResource(gc, 'H2O_ProdLoss', H2O_ProdLoss, default=0, _RC)
 
          USE_H2O_ProdLoss = H2O_ProdLoss /= 0
 
-         call MAPL_TimerOn(MAPL, "-Read Header")
+         call MAPL_GridCompTimerStart(gc, "-Read Header", _RC)
 
          if (MAPL_AM_I_ROOT()) then
             STATUS = NF90_OPEN(trim(PCHEMFILE), NF90_NOWRITE, UNIT)
@@ -574,8 +590,13 @@ contains
          call MAPL_CommsBcast(VM, PCHEM_state%LATS, size(PCHEM_state%LATS), 0, _RC)
          call MAPL_CommsBcast(VM, PCHEM_state%LEVS, size(PCHEM_state%LEVS), 0, _RC)
 
-         STATUS = NF90_CLOSE(UNIT)
-         call MAPL_TimerOff(MAPL, "-Read Header")
+         ! Only root opened the file (MAPL2 closed an unset unit on every rank and
+         ! ignored the result)
+         if (MAPL_AM_I_ROOT()) then
+            STATUS = NF90_CLOSE(UNIT)
+            _ASSERT(STATUS == NF90_NOERR, 'Error closing file ' // trim(PCHEMFILE) // ': ' // trim(NF90_STRERROR(STATUS)))
+         end if
+         call MAPL_GridCompTimerStop(gc, "-Read Header", _RC)
 
          ! Allocate concentration and production rates and loss frequencies.
          ! For now, in the case of multiple climYears, we will not allow P and L.
@@ -597,11 +618,12 @@ contains
             PCHEM_state%H2OlsRate = Z'7FA00000'
          end if
 
-         ! Setting the alarm to ringing will reinitialize all data during first run
+         ! Setting the alarm to ringing will reinitialize all data during first run.
+         ! Created on PCHEM's own clock, as MAPL2 (a component alarm, not the run alarm)
          !-------------------------------------------------------------------------
 
          call ESMF_TimeSet(PRVMONTH, YY=1869, MM=1, DD=1, H=0, M=0, S=0, _RC)
-         PCHEM_ALARM = ESMF_AlarmCreate(NAME='REFRESH_PCHEM_SPECIES', CLOCK=CLOCK, &
+         PCHEM_ALARM = ESMF_AlarmCreate(NAME='REFRESH_PCHEM_SPECIES', CLOCK=clock, &
               ringTime=PRVMONTH, sticky=.false., _RC)
          call ESMF_AlarmRingerOn(PCHEM_ALARM, _RC)
 
@@ -609,12 +631,13 @@ contains
 
       ! Time
       !-----
-      call ESMF_ClockGet(CLOCK, currTime=PCHEM_state%lastTimeHere, _RC)
+      call ESMF_ClockGet(clock, currTime=PCHEM_state%lastTimeHere, _RC)
 
 #ifdef PRINT_STATES
 
       !   Print what my states are
       !   ------------------------
+      call MAPL_GridCompGetInternalState(gc, INTERNAL, _RC)
       if (MAPL_AM_I_ROOT()) then
 
          print *, trim(IAm) // ": IMPORT State"
@@ -628,13 +651,15 @@ contains
 
 #endif
 
-      call MAPL_TimerOff(MAPL, "TOTAL")
-      call MAPL_TimerOff(MAPL, "INITIALIZE")
+      call MAPL_GridCompTimerStop(gc, "TOTAL", _RC)
+      call MAPL_GridCompTimerStop(gc, "INITIALIZE", _RC)
 
       ! All Done
       !---------
 
       _RETURN(_SUCCESS)
+      _UNUSED_DUMMY(import)
+      _UNUSED_DUMMY(export)
    end subroutine Initialize
 
    !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
@@ -663,11 +688,11 @@ contains
 
       ! !ARGUMENTS:
 
-      type(ESMF_GridComp), intent(inout) :: GC ! Gridded component
-      type(ESMF_State), intent(inout) :: IMPORT ! Import state
-      type(ESMF_State), intent(inout) :: EXPORT ! Export state
-      type(ESMF_Clock), intent(inout) :: CLOCK ! The clock
-      integer, optional, intent(out) :: RC ! Error code:
+      type(ESMF_GridComp) :: GC ! Gridded component
+      type(ESMF_State) :: IMPORT ! Import state
+      type(ESMF_State) :: EXPORT ! Export state
+      type(ESMF_Clock) :: CLOCK ! The clock
+      integer, intent(out) :: RC ! Error code:
 
       !EOP
 
@@ -1468,11 +1493,11 @@ contains
 
       ! !ARGUMENTS:
 
-      type(ESMF_GridComp), intent(inout) :: GC ! Gridded component
-      type(ESMF_State), intent(inout) :: IMPORT ! Import state
-      type(ESMF_State), intent(inout) :: EXPORT ! Export state
-      type(ESMF_Clock), intent(inout) :: CLOCK ! The clock
-      integer, optional, intent(out) :: RC ! Error code:
+      type(ESMF_GridComp) :: GC ! Gridded component
+      type(ESMF_State) :: IMPORT ! Import state
+      type(ESMF_State) :: EXPORT ! Export state
+      type(ESMF_Clock) :: CLOCK ! The clock
+      integer, intent(out) :: RC ! Error code:
 
       ! ! DESCRIPTION: This RUN method simply updates OX with the analysis increment.
 
@@ -1600,6 +1625,108 @@ contains
    ! bundle holds the subscribers' own fields (MAPL puts it in both states), and those
    ! fields carry MAPL-generated names, so Q is found by its standard name, as
    ! FVdycoreCubed's get_short_name does for TRADV.
+   ! The services listed under KEY (a YAML sequence of service names); empty if the
+   ! key is absent
+   function get_services(hconfig, key, rc) result(services)
+      type(StringVector) :: services
+      type(ESMF_HConfig), intent(in) :: hconfig
+      character(*), intent(in) :: key
+      integer, intent(out) :: rc
+
+      integer :: status
+      logical :: is_defined
+
+      is_defined = ESMF_HConfigIsDefined(hconfig, keyString=key, _RC)
+      if (is_defined) then
+         services = MAPL_HConfigAsStringVector(hconfig, keystring=key, _RC)
+      end if
+
+      _RETURN(_SUCCESS)
+   end function get_services
+
+   ! Adds the internal NAME to the subscription list of each service in SERVICES
+   ! (<X>_SERVICES); a name listed twice is subscribed once. Fails on a name that
+   ! is not one of the four services (MAPL2 ignored unknown friendly names, but
+   ! these are MAPL3 service names, so an unknown one is a configuration error).
+   ! See mapl3-friendlies-to-services.md.
+   subroutine add_services(name, services, advected, diffused, convected, analyzed, rc)
+      character(*), intent(in) :: name
+      type(StringVector), intent(in) :: services
+      type(StringVector), intent(inout) :: advected ! TRADV
+      type(StringVector), intent(inout) :: diffused ! TRDIFF
+      type(StringVector), intent(inout) :: convected ! MTR
+      type(StringVector), intent(inout) :: analyzed ! TRANA
+      integer, intent(out) :: rc
+
+      integer :: i
+
+      do i = 1, services%size()
+         select case (services%of(i))
+         case ('TRADV')
+            call push_unique(advected, name)
+         case ('TRDIFF')
+            call push_unique(diffused, name)
+         case ('MTR')
+            call push_unique(convected, name)
+         case ('TRANA')
+            call push_unique(analyzed, name)
+         case default
+            _FAIL(name // '_SERVICES: unknown service ' // services%of(i) // ' (expected TRADV, TRDIFF, MTR or TRANA)')
+         end select
+      end do
+
+      _RETURN(_SUCCESS)
+
+   contains
+
+      subroutine push_unique(items, item)
+         type(StringVector), intent(inout) :: items
+         character(*), intent(in) :: item
+
+         if (.not. contains_item(items, item)) call items%push_back(item)
+      end subroutine push_unique
+
+   end subroutine add_services
+
+   ! Whether ITEMS holds ITEM
+   logical function contains_item(items, item)
+      type(StringVector), intent(in) :: items
+      character(*), intent(in) :: item
+
+      integer :: i
+
+      contains_item = .false.
+      do i = 1, items%size()
+         if (items%of(i) == item) then
+            contains_item = .true.
+            return
+         end if
+      end do
+   end function contains_item
+
+   ! Subscribes the internals in ITEMS to the service SHORT_NAME (one service import,
+   ! as Moist); nothing if ITEMS is empty
+   subroutine add_service_import(gc, short_name, standard_name, items, rc)
+      type(ESMF_GridComp), intent(inout) :: gc
+      character(*), intent(in) :: short_name
+      character(*), intent(in) :: standard_name
+      type(StringVector), intent(in) :: items
+      integer, intent(out) :: rc
+
+      integer :: status
+
+      if (items%size() > 0) then
+         call MAPL_GridCompAddSpec(gc, &
+              state_intent=ESMF_STATEINTENT_IMPORT, &
+              short_name=short_name, &
+              standard_name=standard_name, &
+              itemtype=MAPL_STATEITEM_SERVICE, &
+              service_items=items, _RC)
+      end if
+
+      _RETURN(_SUCCESS)
+   end subroutine add_service_import
+
    subroutine get_chem_updated_q(import, export, q, rc)
       type(ESMF_State), intent(inout) :: import
       type(ESMF_State), intent(inout) :: export
