@@ -1,6 +1,6 @@
 # PCHEM MAPL3 port: from `<X>_FRIENDLIES` to services
 
-How PCHEM's MAPL2 "friendly" internals map onto MAPL3 services (2026-11-30, decision D4 in `mapl3-porting-notes.md`). Code: `GEOS_PChemGridComp.F90`, routines `SetServices`, `get_services`, `add_services`, `add_service_import`, `contains_item`. Moist's counterpart, which this follows, is `GEOSmoist_GridComp/mapl3-friendlies-to-services.md` in `GEOSgcm_GridComp`. Not built or run yet.
+How PCHEM's MAPL2 "friendly" internals map onto MAPL3 services (2026-11-30, decision D4 in `mapl3-porting-notes.md`). Code: `GEOS_PChemGridComp.F90`, routines `SetServices`, `get_services`, `add_services`, `add_service_import`, `contains_item`. Moist's counterpart, which this follows, is `GEOSmoist_GridComp/mapl3-friendlies-to-services.md` in `GEOSgcm_GridComp`. Builds (2026-11-30); not run yet.
 
 ## MAPL2
 
@@ -88,7 +88,7 @@ The other direction: Moist's `Q` was `FRIENDLYTO` `CHEMISTRY`, which let PCHEM u
 
 ## Not checked
 
-- Nothing here is built or run.
+- Nothing here is run yet.
 - That the parent's configuration for PCHEM can hold the `<X>_SERVICES` lists as YAML sequences (`MAPL_HConfigAsStringVector` expects a sequence).
 - Unconnected service imports: accepted for `TRADV` (GOCART2G, Moist cases); assumed the same for `TRDIFF`, `MTR` and `TRANA`. In `pchem-sa` all four stay unconnected.
 - Several subscriptions from one component: Moist has four and runs with them unconnected; connected ones are untested.

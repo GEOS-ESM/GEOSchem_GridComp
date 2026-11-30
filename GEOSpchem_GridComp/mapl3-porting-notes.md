@@ -1,6 +1,6 @@
 # GEOS_PChemGridComp MAPL3 porting plan
 
-Status (2026-11-30): steps 0 (code sync only; MAPL2 capture not done) and 1 to 6 done, on branch `feature/pchakrab/merge-develop-pchem` (off `release/MAPL-v3`). D1 to D5 decided; D6 open. Not built yet.
+Status (2026-11-30): steps 0 (code sync only; MAPL2 capture not done) and 1 to 7 done, on branch `feature/pchakrab/merge-develop-pchem` (off `release/MAPL-v3`). D1 to D5 decided; D6 open. `Chem_Base` and `GEOSpchem_GridComp` build (2026-11-30); not run yet.
 
 Derived from the Moist notes (`GEOSgcm_GridComp`: `GEOSagcm_GridComp/GEOSphysics_GridComp/GEOSmoist_GridComp/mapl3-porting-notes.md`, `mapl3-friendlies-to-services.md`), the Radiation notes (`@GEOSradiation_GridComp/mapl3-porting-notes.md` and those of `GEOSirrad_GridComp`, `GEOSsolar_GridComp`, `GEOSsatsim_GridComp`), the GOCART2G notes (`SU2G_GridComp`, `CA2G_GridComp`, `NI2G_GridComp`), the "Porting to MAPL3" rules in the `GEOSgcm_GridComp` `AGENTS.md`, and this repository's `docs/ARCHITECTURE.md`. Their general lessons are not repeated here.
 
@@ -121,6 +121,8 @@ Derived from the Moist notes (`GEOSgcm_GridComp`: `GEOSagcm_GridComp/GEOSphysics
 ### 7. Build
 - `@GEOSchem_GridComp/CMakeLists.txt`: add `GEOSpchem_GridComp` to the directories built on this line (`Shared` already added for D2); the Chemistry parent block stays commented out.
 - `GEOSpchem_GridComp/CMakeLists.txt`: `mapl_acg`, `TYPE SHARED`, dependencies `MAPL`, `Chem_Base`, `NetCDF::NetCDF_Fortran`; drop `MAPL_cfio_r4`. External `PChem_SetServices` wrapper with a unique name.
+
+**Done (2026-11-30); `Chem_Base` (`libChem_Base.a`) and `GEOSpchem_GridComp` (`libGEOSpchem_GridComp.so`) build.** `@GEOSchem_GridComp/CMakeLists.txt`: `esma_add_subdirectories(Shared GOCART GEOSpchem_GridComp)`, the `alldirs` entry in the commented-out parent block marked as built on its own. `GEOSpchem_GridComp/CMakeLists.txt`: dependencies `MAPL Chem_Base ESMF::ESMF NetCDF::NetCDF_Fortran`, `TYPE SHARED`, `mapl_acg` unchanged. `GEOS_PChemGridComp.F90` ends with the external `PChem_SetServices` (as `GWD_SetServices`, `Moist_SetServices`, `Solar_SetServices`; no other `PChem_SetServices` in the tree). MPI for `mpif.h` comes through `MAPL`'s dependencies, as in MAPL2 (*Inferred:* the MAPL2 `CMakeLists.txt` listed no MPI target either). The library is `libGEOSpchem_GridComp`; a parent YAML adds PCHEM as a child with `dso: libGEOSpchem_GridComp.so` and `setservices: pchem_setservices_` (as `moist-gfdl1m-gf-uw-sa/root.yaml` does for Moist). `AGENTS.md` and `docs/ARCHITECTURE.md` here record that PCHEM is built.
 
 ### 8. Standalone regression `pchem-sa`
 - `GEOSpchem_GridComp/regression/` (as GWD's), C12L181, one step at the capture time, 6 PETs, no ExtData, History only activates the written exports, `logging.yaml`.

@@ -1782,3 +1782,11 @@ contains
    end subroutine INTERP_NO_EXTRAP
 
 end module GEOS_PChemGridCompMod
+
+subroutine PChem_SetServices(gc, rc)
+   use ESMF
+   use GEOS_PChemGridCompMod, only: mySetServices => SetServices
+   type(ESMF_GridComp) :: gc
+   integer, intent(out) :: rc
+   call mySetServices(gc, rc=rc)
+end subroutine PChem_SetServices

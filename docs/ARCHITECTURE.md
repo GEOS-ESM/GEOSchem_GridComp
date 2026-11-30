@@ -6,7 +6,7 @@ A map of the repository: what lives where, how the pieces fit, and what must not
 
 Chemistry and aerosols of the GEOS atmosphere. Physics adds the parent as child `CHEMISTRY` and runs it in two phases (`../GEOS_PhysicsGridComp.F90`, SetServices, Run). The parent has no chemistry of its own: it adds optional children selected at run time, wires them to each other, chooses which child provides the radiatively active gases and the aerosol state, and runs them. Most children are separate nested repositories.
 
-**On the MAPL3 line only the nested `@GOCART` and a subset of `Shared/Chem_Base` are built;** the rest of this repository is MAPL2 code.
+**On the MAPL3 line only the nested `@GOCART`, `GEOSpchem_GridComp` and a subset of `Shared/Chem_Base` are built;** the rest of this repository is MAPL2 code.
 
 ## Codemap
 
