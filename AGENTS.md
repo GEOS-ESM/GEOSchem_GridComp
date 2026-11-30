@@ -1,89 +1,41 @@
-# AGENTS.md
+# GEOSchem_GridComp: guide for agents
 
-**Audience:** coding agents and developers working in the `GEOSchem_GridComp` repository.
-**Describes:** the MAPL3 line, branch `release/MAPL-v3`.
-**Verified against:** `GEOSchem_GridComp` @ `3c925f2` (2026-11-06).
-**Placement:** as in the GEOSgcm fixture (`components.yaml` @ `f50622d`; key `GEOSchem_GridComp`): `src/Components/@GEOSgcm_GridComp/GEOSagcm_GridComp/GEOSphysics_GridComp/@GEOSchem_GridComp`.
-Other fixtures (for example GEOSadas, GEOSldas) may place this repository
-elsewhere; paths inside this repository do not change.
+**Describes:** the MAPL3 line, branch `release/MAPL-v3`; verified against `GEOSchem_GridComp` @ `3e840e0` (2026-11-30).
+**Placement:** `src/Components/@GEOSgcm_GridComp/GEOSagcm_GridComp/GEOSphysics_GridComp/@GEOSchem_GridComp` in the GEOSgcm fixture (`components.yaml`); other fixtures may place it elsewhere. Paths below are relative to this repository.
 
-> **Build status on this line:** only `GOCART` is built; the Chemistry
-> gridded component is present but not compiled. On `release/MAPL-v3`,
-> `CMakeLists.txt` calls `esma_add_subdirectories(GOCART)` ("Only GOCART is needed
-> on release/MAPL-v3 (for GOCART2G_GridComp)"; "Restore subdirs as components are
-> ported to MAPL3."); the line adding `Shared GOCART TR GMI StratChem MAM MATRIX
-> CARMA GAAS ACHEM` is commented out. The `esma_add_library` block that builds
-> `GEOS_ChemGridComp.F90` and `GEOS_ChemEnvGridComp.F90` is commented out too
-> ("GEOS_ChemGridComp.F90 USE-s non-ported components"), with the in-repository
-> children `GEOSpchem_GridComp`, `GEOSCHEMchem_GridComp`, `H2O_GridComp`,
-> `DNA_GridComp`, `HEMCO_GridComp` and `RRG` ("not yet ported to MAPL3"). Not
-> built; not yet ported to MAPL3: the Chemistry parent and `CHEMENV`, the
-> in-repository children, and `Shared` (`Chem_Base`, `Chem_Shared`, `HEMCO`). The
-> code of these is the MAPL2 code, kept for a later port; statements about
-> `GEOS_ChemGridComp.F90` describe the file as it is. Of the nested child
-> repositories only `@GOCART` is added to the build here; the others are listed in
-> the commented-out line.
+> **Only `@GOCART` is built on this line.** `CMakeLists.txt` calls `esma_add_subdirectories(GOCART)` ("Only GOCART is needed on release/MAPL-v3 (for GOCART2G_GridComp)"). The Chemistry parent (`GEOS_ChemGridComp.F90`), `CHEMENV` (`GEOS_ChemEnvGridComp.F90`), the in-repository children (`GEOSpchem_GridComp`, `HEMCO_GridComp`, `DNA_GridComp`, `GEOSCHEMchem_GridComp`), `Shared` (`Chem_Base`, `Chem_Shared`, `HEMCO`) and the other nested child repositories are MAPL2 code, commented out of `CMakeLists.txt` and kept for a later port. Do not port or fix that code unless asked. The Physics library that would add `CHEMISTRY` (`../GEOS_PhysicsGridComp.F90`) is not compiled on this line either.
 
-## What this is
+## Rules for agents
 
-The Chemistry and aerosol component of the GEOS atmosphere. The Physics
-composite adds it as child `CHEMISTRY` and runs it in two phases
-(`../GEOS_PhysicsGridComp.F90`, SetServices, Run). The repository holds the
-Chemistry parent (`GEOS_ChemGridComp.F90`), the always-present environment
-child `CHEMENV` (`GEOS_ChemEnvGridComp.F90`), four in-repository children
-(`GEOSpchem_GridComp`, `HEMCO_GridComp`, `DNA_GridComp`,
-`GEOSCHEMchem_GridComp`), shared libraries (`Shared/`) and build glue. Most
-chemistry and aerosol children are separate nested repositories
-(`@GOCART`, `@ACHEM`, `@GMI`, `@StratChem`, `@CARMA`, `@MAM`, `@MATRIX`,
-`@GAAS`, `@TR`, `@RRG`, `@QuickChem`, and the upstream codes `@HEMCO` and
-`@geos-chem`): edit them only in their own repository.
+- Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (what Chemistry is and how it is put together: children, run phases, providers, contracts, invariants) before changing children, connections, providers or configuration. Update it when the structure, a contract or an invariant changes; it describes only what changes rarely, so keep status and to-dos out of it.
+- Nested child repositories (`@GOCART`, `@ACHEM`, `@GMI`, ...) are separate Git repositories and are gitignored here (`.gitignore`), so `git status` does not show their changes. Find the owner with `git -C <dir> rev-parse --show-toplevel` before editing or committing.
+- Note bugs and oddities; do not fix them unless asked. Record a bug or an open question as a GitHub issue, not in a document; a document may link to the issue.
+- When porting code to MAPL3, follow "Porting to MAPL3" in the `GEOSgcm_GridComp` `AGENTS.md` (`../../../AGENTS.md` in the fixture). A component under port keeps `mapl3-porting-notes.md` beside its code.
+- Keep this file current: update it when status, a rule or a trap changes, and update its "verified against" commit.
+- Cite files and routines, never line numbers. Label unchecked statements *Inferred:* or *Unverified:*.
+- Error handling in code you write or touch uses the MAPL3 macros (`@MAPL/include/MAPL_ErrLog.h`): `_RC` on calls, `_STAT` on `allocate`, `_ASSERT(cond, msg)` with a message, and `_RETURN(_SUCCESS)` at every successful exit. Convert `RC=STATUS`/`VERIFY_`/`ASSERT_`/`RETURN_` in any routine you change. `_RC` expands to two statements, so it cannot end a one-line `if`; use a block `if`. Do not add decorative `!----` separator lines.
 
-## Documents
+## Status and to-dos
 
-| Document | Content |
-|---|---|
-| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Module map, the Chemistry parent (children and `ENABLE_*` keys, run phases, providers of radiatively active gases and aerosols, sibling connections, tracer and increment bundles), `CHEMENV`, build, traps, observations. Read first. |
-| [`docs/decisions.md`](docs/decisions.md) | Previous architectural decisions (pattern, likely reason) |
-| `@GOCART/docs/ARCHITECTURE.md` | The GOCART repository (aerosol model) |
-| `@ACHEM/docs/ARCHITECTURE.md` | The ACHEM repository (gas and aqueous phase chemistry) |
-| `@CARMA/docs/ARCHITECTURE.md` | The CARMA repository (aerosol and cloud microphysics) |
-| `@GAAS/docs/ARCHITECTURE.md` | The GAAS repository (aerosol analysis system) |
-| `@GMI/docs/ARCHITECTURE.md` | The GMI repository (combined troposphere/stratosphere chemistry) |
-| `@MAM/docs/ARCHITECTURE.md` | The MAM repository (modal aerosol microphysics) |
-| `@MATRIX/docs/ARCHITECTURE.md` | The MATRIX repository (aerosol microphysics) |
-| `@QuickChem/docs/ARCHITECTURE.md` | The QuickChem repository (quick chemistry (not wired in)) |
-| `@RRG/docs/ARCHITECTURE.md` | The RRG repository (carbon gases production and loss) |
-| `@StratChem/docs/ARCHITECTURE.md` | The StratChem repository (stratospheric chemistry) |
-| `@TR/docs/ARCHITECTURE.md` | The TR repository (passive tracers) |
-| `../ARCHITECTURE.md` | The Physics composite that runs Chemistry |
-| `../../../docs/ARCHITECTURE.md` | The `GEOSgcm_GridComp` repository |
+- Nothing in this repository is ported to MAPL3; GOCART2G (in `@GOCART`) runs only in its own regression cases.
+- When a child is ported, add its directory back to `CMakeLists.txt` on its own; the parent's library block stays commented out until the parent is ported ("Restore the block below when all SUBCOMPONENTS are ported to MAPL3").
 
-## Rules
+## Known traps
 
-- Nested child repositories are gitignored here (`.gitignore`); `git status`
-  in this repository does not show their changes. Use
-  `git -C <dir> rev-parse --show-toplevel` before editing or committing.
-- A pull request must update `CHANGELOG.md` unless a skip label is set
-  (`.github/workflows/changelog-enforcer.yml`). Default code owners:
-  chemistry gatekeepers (`.github/CODEOWNERS`).
-- Note bugs and surprises under "Observations" in `docs/ARCHITECTURE.md`; do not
-  fix them unless asked. Keep the documents current when a child, an
-  `ENABLE_*` key, a provider key or a sibling connection changes. Cite files
-  and routines, not line numbers.
-- Adding a child to the Chemistry parent touches several places: the `use`
-  line, the `enable_` flag and `ENABLE_` key, the `MAPL_AddChild` line,
-  `GetProvider_`, the sibling connections, `CMakeLists.txt`,
-  `GEOS_ChemGridComp.rc` and the `GEOSgcm_App` child lists.
+These describe the MAPL2 code as it is, which a port has to keep or replace.
+
+- **A new child touches several places:** the `use` line, the `enable_` flag and `ENABLE_` key, the `MAPL_AddChild` call, `GetProvider_`, the sibling connections (`GEOS_ChemGridComp.F90`, SetServices), `CMakeLists.txt`, `GEOS_ChemGridComp.rc`, and the `GEOSgcm_App` child lists and setup scripts.
+- **A single-phase child runs only in the parent's `Run2`;** a two-phase child runs phase 1 in `Run1` and phase 2 in `Run2`. PCHEM with `ALLOW_PCHEM_AINC_UPDATE` /= 0 registers a second run method and so becomes a two-phase child.
+- **`Run1` returns before any child runs when the `TH` import sums to zero,** but `Run2` still runs.
+- **The `ENABLE_*` set changes the import list.** Child imports that no sibling satisfies become the parent's imports, which Physics connects by name.
+- **`providerName` is reused** in SetServices: after the `AERO_PROVIDER` block it holds the aerosol provider, and later tests on it select the GMI, CARMA and GOCART couplings.
+- **SetServices writes to the shared config** (`SULFURIC_ACID_SOURCE` with `ENABLE_CARMA`) and **reads child resource files** (`HEMCO_GridComp.rc`, `GMI_GridComp.rc` with `ENABLE_HEMCO`), and stops if HEMCO and GMI disagree.
+- **Friendly names are exact strings.** Init collects only the eight `FriendlyTo...` names it lists into `CHEM_TRACERS`; the increments in `CHEMTRI`/`CHEMTRIr1` are right only because those entries reference the children's arrays.
+- **PCHEM as `ANALYSIS_OX_PROVIDER` needs `ANALYSIS` in `OX_FRIENDLIES`,** or its SetServices stops.
+- **A missing child directory builds as a stub** (`esma_add_library` `SUBCOMPONENTS`), as `H2O_GridComp` does on the MAPL2 line.
 
 ## Build and test
 
-- Build status on this line: see the note at the top. Only `GOCART` is built
-  (`CMakeLists.txt`); `GEOS_ChemGridComp.F90` is not compiled, so the Chemistry
-  component is not part of any executable built from this line. The block that
-  builds it, when restored, calls the fixture's `@cmake` macros
-  (`esma_set_this`, `esma_add_library`) and so builds only inside the GEOSgcm
-  fixture. See the fixture `AGENTS.md` (`../../../../../../AGENTS.md` in the fixture).
-- No tests are registered in this repository's own `CMakeLists.txt` files.
-  CI builds the fixture with several compilers
-  (`.github/workflows/workflow.yml`) and runs short GCM runs
-  (`.circleci/config.yml`).
+- Builds only inside the GEOSgcm fixture (it calls the fixture's `@cmake` macros `esma_set_this`, `esma_add_library`). No tests are registered here; GOCART's regression cases are in `@GOCART`.
+- CI builds the fixture with several compilers (`.github/workflows/workflow.yml`) and runs short GCM runs (`.circleci/config.yml`); YAML files are linted (`.github/workflows/validate_yaml_files.yml`, `.yamllint.yml`).
+- Pull requests for this line target `release/MAPL-v3`, not `develop` (the MAPL2 line). They need a `CHANGELOG.md` entry unless a skip label is set (`.github/workflows/changelog-enforcer.yml`) and a 0-diff label (`.github/workflows/enforce-labels.yml`). Code owners: chemistry gatekeepers (`.github/CODEOWNERS`).
