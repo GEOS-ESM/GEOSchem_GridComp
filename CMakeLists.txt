@@ -1,9 +1,11 @@
 esma_set_this ()
 
-# Only GOCART is needed on release/MAPL-v3 (for GOCART2G_GridComp).
+# On release/MAPL-v3 only the components ported to MAPL3 are built: GOCART
+# (for GOCART2G_GridComp) and ACHEM, which uses GOCART's Process_Library, so
+# GOCART comes first.
 # Shared (Chem_Base, Chem_Shared, HEMCO) is not required by any ported component.
 # Restore subdirs as components are ported to MAPL3.
-esma_add_subdirectories(GOCART)
+esma_add_subdirectories(GOCART ACHEM)
 # esma_add_subdirectories(Shared GOCART TR GMI StratChem MAM MATRIX CARMA GAAS ACHEM)
 
 # Temporarily bypass GEOSchem top-level library: GEOS_ChemGridComp.F90

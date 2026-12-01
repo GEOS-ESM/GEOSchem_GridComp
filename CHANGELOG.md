@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added agent-oriented architecture documentation (`AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/decisions.md`)
 
 ### Changed
+
+- Build ACHEM (ported to MAPL3) on `release/MAPL-v3`: `esma_add_subdirectories(GOCART ACHEM)`
+
 ### Removed
 ### Fixed
 ### Deprecated

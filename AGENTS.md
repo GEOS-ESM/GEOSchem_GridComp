@@ -7,11 +7,11 @@
 Other fixtures (for example GEOSadas, GEOSldas) may place this repository
 elsewhere; paths inside this repository do not change.
 
-> **Build status on this line:** only `GOCART` is built; the Chemistry
-> gridded component is present but not compiled. On `release/MAPL-v3`,
-> `CMakeLists.txt` calls `esma_add_subdirectories(GOCART)` ("Only GOCART is needed
-> on release/MAPL-v3 (for GOCART2G_GridComp)"; "Restore subdirs as components are
-> ported to MAPL3."); the line adding `Shared GOCART TR GMI StratChem MAM MATRIX
+> **Build status on this line:** only `GOCART` and `ACHEM` are built; the
+> Chemistry gridded component is present but not compiled. On `release/MAPL-v3`,
+> `CMakeLists.txt` calls `esma_add_subdirectories(GOCART ACHEM)` (ACHEM uses
+> GOCART's `Process_Library`; "Restore subdirs as components are ported to
+> MAPL3."); the line adding `Shared GOCART TR GMI StratChem MAM MATRIX
 > CARMA GAAS ACHEM` is commented out. The `esma_add_library` block that builds
 > `GEOS_ChemGridComp.F90` and `GEOS_ChemEnvGridComp.F90` is commented out too
 > ("GEOS_ChemGridComp.F90 USE-s non-ported components"), with the in-repository
@@ -21,8 +21,8 @@ elsewhere; paths inside this repository do not change.
 > in-repository children, and `Shared` (`Chem_Base`, `Chem_Shared`, `HEMCO`). The
 > code of these is the MAPL2 code, kept for a later port; statements about
 > `GEOS_ChemGridComp.F90` describe the file as it is. Of the nested child
-> repositories only `@GOCART` is added to the build here; the others are listed in
-> the commented-out line.
+> repositories only `@GOCART` and `@ACHEM` are added to the build here; the
+> others are listed in the commented-out line.
 
 ## What this is
 
