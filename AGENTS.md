@@ -37,5 +37,5 @@ These describe the MAPL2 code as it is, which a port has to keep or replace.
 ## Build and test
 
 - Builds only inside the GEOSgcm fixture (it calls the fixture's `@cmake` macros `esma_set_this`, `esma_add_library`). Regression tests (label `REGRESSION`): `pchem-sa` in `regression/` (`NAME pchem`; data under `GEOSagcm_GridComp/GEOSphysics_GridComp/GEOSchem_GridComp/GEOSpchem_GridComp` in the regression data); GOCART's cases are in `@GOCART`.
-- CI builds the fixture with several compilers (`.github/workflows/workflow.yml`) and runs short GCM runs (`.circleci/config.yml`); YAML files are linted (`.github/workflows/validate_yaml_files.yml`, `.yamllint.yml`).
+- CI builds the GEOSgcm fixture on `release/MAPL-v3`: GitHub Actions with ifort and gfortran (`.github/workflows/workflow.yml`), CircleCI with gfortran and ifx, which also runs `ctest -L REGRESSION` (`.circleci/config.yml`); YAML files are linted (`.github/workflows/validate_yaml_files.yml`, `.yamllint.yml`).
 - Pull requests for this line target `release/MAPL-v3`, not `develop` (the MAPL2 line). They need a `CHANGELOG.md` entry unless a skip label is set (`.github/workflows/changelog-enforcer.yml`) and a 0-diff label (`.github/workflows/enforce-labels.yml`). Code owners: chemistry gatekeepers (`.github/CODEOWNERS`).

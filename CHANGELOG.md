@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Updated mesospheric ozone photolysis behavior
 - Smoothed vertical transition in the water-vapor/plume loss term
 - Build ACHEM (ported to MAPL3) on `release/MAPL-v3`: `esma_add_subdirectories(Shared GOCART GEOSpchem_GridComp ACHEM)`
+- CI on `release/MAPL-v3` now builds the GEOSgcm fixture on `release/MAPL-v3` without `mepo develop`, as GOCART's does: GitHub Actions with ifort and gfortran, CircleCI with gfortran and ifx, which also runs `ctest -L REGRESSION`; the CircleCI GCM runs are removed (`.github/workflows/workflow.yml`, `.circleci/config.yml`)
 
 ### Removed
 ### Fixed
