@@ -2,12 +2,12 @@ schema_version: 2.0.0
 component: PCHEM
 
 # PCHEM's imports, internals and exports, generated into PChem_Import___.h,
-# PChem_Internal___.h and PChem_Export___.h, included in SetServices where
-# MAPL2 registered them.
+# PChem_Internal___.h and PChem_Export___.h, included together in SetServices,
+# before the service specs.
 #
 # Not here (hand-written in SetServices): the TRCHEM service export, and the
 # service subscriptions that replace FRIENDLYTO (their items are read from the
-# <X>_FRIENDLIES resources at run time).
+# <X>_SERVICES resources at run time).
 #
 # COND uses SetServices locals: IO3AINC (ALLOW_PCHEM_AINC_UPDATE) and
 # Doing_RATs (RATS_PROVIDER is PCHEM), as MAPL2's if blocks around the calls.

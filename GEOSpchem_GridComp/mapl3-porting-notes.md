@@ -48,12 +48,12 @@ Derived from the Moist notes (`GEOSgcm_GridComp`: `GEOSagcm_GridComp/GEOSphysics
 **Done (2026-11-30), commit `9df57e7`.** By script, then by hand; the file is still MAPL2 code otherwise and does not build yet (step 7).
 - `MAPL_Generic.h` -> `MAPL.h`.
 - 134 `..., RC=STATUS)` + `VERIFY_(STATUS)` -> `_RC)`; one call that codee split as `RC=&`/`STATUS)` by hand. Three positional `ESMF_UserComp{Set,Get}InternalState(..., STATUS)` -> `_RC`. Five calls had `RC=STATUS` with no verify (`RATS_PROVIDER` in SetServices, Initialize and Run; the `OX_PCRIT`/`H2O_PCRIT` export specs) and now check `_RC`, as Moist did.
-- Left as `_VERIFY(STATUS)`: `Chem_RegistryCreate(STATUS)` (function result), `NF90_CLOSE` in Run, and the two `MPI_Bcast` calls (`mpif.h` has no interface, so no `rc=` keyword).
+- Left as `_VERIFY(STATUS)`: `NF90_CLOSE` in Run, and the two `MPI_Bcast` calls (`mpif.h` has no interface, so no `rc=` keyword).
 - 23 `allocate(..., stat=STATUS)` + `VERIFY_` -> `_STAT`; `_STAT` added to the five unchecked allocates in `AINC_UPDATE`.
 - 29 netCDF blocks (`if (STATUS /= NF90_NOERR)` / two `print`s / `stop`) -> `_ASSERT(STATUS == NF90_NOERR, '<old message>: ' // trim(NF90_STRERROR(STATUS)))`. Behaviour change in the failure path only: the root PE now returns an error instead of `stop`ping; the other PEs still wait in the following broadcast, as before.
 - The three `STATUS = 1` + `VERIFY_` failures -> `_FAIL` with a message (the `print`s before them kept). `ASSERT_(associated(XX))` and the four `_ASSERT(..., 'needs informative message')` got real messages.
 - `RETURN_(ESMF_SUCCESS)` -> `_RETURN(_SUCCESS)`; `_RETURN(_SUCCESS)` added at the end of `AINC_UPDATE`, which never set `RC` (MAPL2 bug, issues list).
-- `Iam`/`COMP_NAME` kept: every routine still uses `Iam` in its `print`s, and SetServices used `COMP_NAME` for the `FRIENDLIES` default (until step 4; now only for `IAm`).
+- `Iam`/`COMP_NAME` kept: every routine still uses `Iam` in its `print`s, and SetServices used `COMP_NAME` for the `FRIENDLIES` default (until step 4; now only for `IAm`). Changed 2026-11-30: both removed from all four routines; the `print`s use the component's logger (`MAPL_GridCompGet(gc, logger=)`, as Moist), which is named after the component (`init_meta.F90`), and the prints before a `_FAIL` are folded into its message or a `logger%error`. Output only, results unchanged.
 - Checked: after mapping the old macro forms to the new ones, the normalized statements are identical except for the include, the new assert messages and `AINC_UPDATE`'s `_RETURN`. No `_RC`/`_STAT` ends a one-line `if`. Five lines exceed 132 columns (long `_ASSERT` messages); the fixture builds with `-ffree-line-length-none` (gfortran) and ifx has no limit.
 
 ### 3. State specs
@@ -81,7 +81,7 @@ Derived from the Moist notes (`GEOSgcm_GridComp`: `GEOSagcm_GridComp/GEOSphysics
 - `Run` registered as phase `run`; `AINC_UPDATE` as phase `ainc_update` when `ALLOW_PCHEM_AINC_UPDATE /= 0` (D5). The argument declarations of `Run` and `AINC_UPDATE` now match `I_Run` too (no `intent` on the ESMF arguments, non-optional `rc`), since they are registered here; their bodies were ported in step 6.
 - Resources via `MAPL_GridCompGetResource` without the colon (`ALLOW_PCHEM_AINC_UPDATE`, `ANALYSIS_OX_PROVIDER`, `RATS_PROVIDER`; strings allocatable).
 - Private state: `_SET_NAMED_PRIVATE_STATE(gc, T_Pchem_STATE, PRIVATE_STATE)` with `PRIVATE_STATE = 'Pchem_state'`; `Pchem_WRAP` removed (default initialisation of the allocated state replaces MAPL2's `PCHEM_state = DUMMY`). `T_Pchem_STATE` gains the orbit (step 5).
-- Friendlies (D4): per-species `<X>_SERVICES` lists (service names) replace `<X>_FRIENDLIES`, read with `MAPL_HConfigAsStringVector`, sorted into one service import each for `TRADV`, `TRDIFF`, `MTR` and `TRANA` after the internals; the `ANALYSIS_OX_PROVIDER` check is now "`OX_SERVICES` contains `TRANA`". Per-service lists are recommended instead and recorded as a `TODO`. All of it in `mapl3-friendlies-to-services.md`.
+- Friendlies (D4): per-species `<X>_SERVICES` lists (service names) replace `<X>_FRIENDLIES`, read with `MAPL_HConfigAsStringVector`, sorted into one service import each for `TRADV`, `TRDIFF`, `MTR` and `TRANA` after the internals; the `ANALYSIS_OX_PROVIDER` check is now "`OX_SERVICES` contains `TRANA`". The three ACG includes sit together (after `RATS_PROVIDER` is read, since `Doing_RATs` is their `COND`), followed by the `TRCHEM` provider spec and then the subscription code: the reads, the check, the sorting and the four explicit `MAPL_GridCompAddSpec` subscriptions, so each kind of spec is in one place (MAPL2 read the `<X>_FRIENDLIES` and ran the check before the internals; the failure is the same). Per-service lists are recommended instead and recorded as a `TODO`. All of it in `mapl3-friendlies-to-services.md`.
 - `MAPL_TimerAdd` and `MAPL_GenericSetServices` dropped; the module header's resource list describes `<X>_SERVICES`.
 
 ### 5. Initialize
@@ -94,7 +94,7 @@ Derived from the Moist notes (`GEOSgcm_GridComp`: `GEOSagcm_GridComp/GEOSphysics
 - Signature per `I_Run`; no `MAPL_GetObjectFromGC`, `MAPL_GenericInitialize` or `MAPL_Get` (Initialize used only the internal state from it, for `PRINT_STATES`, now `MAPL_GridCompGetInternalState`); private state via `_GET_NAMED_PRIVATE_STATE`; timers `INITIALIZE`, `TOTAL`, `-Read Header` via `MAPL_GridCompTimerStart`/`Stop`.
 - Orbit: `MAPL_SunOrbitCreate` from the 17 orbit resources with Solar's labels and defaults (those of `MAPL_SunOrbitCreateFromConfig`) and `FIX_SUN=.false.`, into `PCHEM_state%orbit`, always (Run and `AINC_UPDATE` both use it). *Unverified:* that MAPL2's CAP orbit used exactly these values in the capture configuration; Solar's port matched its capture with them.
 - Resources `pchem_clim`, `pchem_clim_years`, `H2O_ProdLoss`, `RATS_PROVIDER` without colons.
-- Header read and `MAPL_CommsBcast` unchanged; `NF90_CLOSE` only on root, now checked (MAPL2 closed an unset unit on the other ranks and ignored the status; issue to file).
+- Header read and `MAPL_CommsBcast` unchanged; moved (2026-11-30) into the module routine `read_clim_header`, called between the `-Read Header` timer calls, with the same statements in the same order (MAPL2 had them inline in Initialize); `NF90_CLOSE` only on root, now checked (MAPL2 closed an unset unit on the other ranks and ignored the status; issue to file).
 - `REFRESH_PCHEM_SPECIES` created as MAPL2.
 
 ### 6. Run
