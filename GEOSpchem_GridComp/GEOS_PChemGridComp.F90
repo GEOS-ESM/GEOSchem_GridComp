@@ -557,6 +557,7 @@ contains
       integer :: YY, MM, DD
       integer :: CCYY
       integer :: start(3), cnt(3), UNIT, K, varid, comm, info
+      integer :: read_status ! root's status in the climatology read, broadcast
       real :: FAC
       real :: DT
 
@@ -717,90 +718,12 @@ contains
 
             call ESMF_VMGet(VM, mpiCommunicator=comm, _RC)
 
-            if (MAPL_AM_I_ROOT()) then
-               status = NF90_OPEN(trim(PCHEMFILE), NF90_NOWRITE, UNIT)
-               _ASSERT(status == NF90_NOERR, 'Error opening file ' // trim(PCHEMFILE) // ': ' // trim(NF90_STRERROR(status)))
-
-               start(1) = 1
-               start(2) = 1
-               cnt(1) = PCHEM_STATE%NLATS
-               cnt(2) = PCHEM_STATE%NLEVS
-               cnt(3) = 1
-
-               do K = 1, PCHEM_STATE%NSPECIES
-                  FieldName = PCHEM_STATE%ITEMNAMES(K)
-                  status = NF90_INQ_VARID(UNIT, trim(FieldName), varid)
-                  _ASSERT(status == NF90_NOERR, 'Error getting varid for variable ' // trim(FieldName) // ': ' // trim(NF90_STRERROR(status)))
-                  ! Need two separate reads because INDX2 isn't always sequentially after INDX1, otherwise
-                  ! we could combine the reads into one
-                  start(3) = INDX1
-                  status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%MNCV(:, :, K, 1), start, cnt)
-                  _ASSERT(status == NF90_NOERR, 'Error reading lower bracket month: ' // trim(NF90_STRERROR(status)))
-                  start(3) = INDX2
-                  status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%MNCV(:, :, K, 2), start, cnt)
-                  _ASSERT(status == NF90_NOERR, 'Error reading upper bracket month: ' // trim(NF90_STRERROR(status)))
-
-                  ! Convert H2O to mass fraction.
-                  if (K == PCHEM_STATE%H2O) then
-                     PCHEM_STATE%MNCV(:, :, K, 1) = PCHEM_STATE%MNCV(:, :, K, 1) * (MAPL_H2OMW / MAPL_AIRMW)
-                     PCHEM_STATE%MNCV(:, :, K, 2) = PCHEM_STATE%MNCV(:, :, K, 2) * (MAPL_H2OMW / MAPL_AIRMW)
-                  end if
-
-                  ! Production rates and loss frequencies. If multiple climYears, simply set to zero.
-                  if (PCHEM_STATE%climYears == 1) then
-
-                     status = NF90_INQ_VARID(UNIT, trim(FieldName) // '_PROD', varid)
-                     _ASSERT(status == NF90_NOERR, 'Error getting varid for variable ' // trim(FieldName) // '_PROD: ' // trim(NF90_STRERROR(status)))
-                     start(3) = INDX1
-                     status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%MNPL(:, :, K, 1, 1), start, cnt)
-                     _ASSERT(status == NF90_NOERR, 'Error reading lower bracket month for production: ' // trim(NF90_STRERROR(status)))
-                     start(3) = INDX2
-                     status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%MNPL(:, :, K, 1, 2), start, cnt)
-                     _ASSERT(status == NF90_NOERR, 'Error reading upper bracket month for production: ' // trim(NF90_STRERROR(status)))
-                     if (K == PCHEM_STATE%H2O) PCHEM_STATE%MNPL(:, :, K, 1, 1) = PCHEM_STATE%MNPL(:, :, K, 1, 1) &
-                          * (MAPL_H2OMW / MAPL_AIRMW)
-                     if (K == PCHEM_STATE%H2O) PCHEM_STATE%MNPL(:, :, K, 1, 2) = PCHEM_STATE%MNPL(:, :, K, 1, 2) &
-                          * (MAPL_H2OMW / MAPL_AIRMW)
-                     ! Loss
-                     status = NF90_INQ_VARID(UNIT, trim(FieldName) // '_LOSS', varid)
-                     _ASSERT(status == NF90_NOERR, 'Error getting varid for variable ' // trim(FieldName) // '_LOSS: ' // trim(NF90_STRERROR(status)))
-                     start(3) = INDX1
-                     status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%MNPL(:, :, K, 2, 1), start, cnt)
-                     _ASSERT(status == NF90_NOERR, 'Error reading lower bracket month for loss: ' // trim(NF90_STRERROR(status)))
-                     start(3) = INDX2
-                     status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%MNPL(:, :, K, 2, 2), start, cnt)
-                     _ASSERT(status == NF90_NOERR, 'Error reading upper bracket month for loss: ' // trim(NF90_STRERROR(status)))
-                  end if
-
-               end do
-
-               !fli2 Read H2O production and loss rate if use_h2o_prodloss
-               if (USE_H2O_ProdLoss) then
-
-                  status = NF90_INQ_VARID(UNIT, 'H2OprRate', varid)
-                  _ASSERT(status == NF90_NOERR, 'Error getting varid for variable H2OprRate: ' // trim(NF90_STRERROR(status)))
-                  start(3) = INDX1
-                  status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%H2OprRate(:, :, 1), start, cnt)
-                  _ASSERT(status == NF90_NOERR, 'Error reading lower bracket month: ' // trim(NF90_STRERROR(status)))
-                  start(3) = INDX2
-                  status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%H2OprRate(:, :, 2), start, cnt)
-                  _ASSERT(status == NF90_NOERR, 'Error reading upper bracket month: ' // trim(NF90_STRERROR(status)))
-
-                  status = NF90_INQ_VARID(UNIT, 'H2OlsRate', varid)
-                  _ASSERT(status == NF90_NOERR, 'Error getting varid for variable H2OlsRate: ' // trim(NF90_STRERROR(status)))
-                  start(3) = INDX1
-                  status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%H2OlsRate(:, :, 1), start, cnt)
-                  _ASSERT(status == NF90_NOERR, 'Error reading lower bracket month: ' // trim(NF90_STRERROR(status)))
-                  start(3) = INDX2
-                  status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%H2OlsRate(:, :, 2), start, cnt)
-                  _ASSERT(status == NF90_NOERR, 'Error reading upper bracket month: ' // trim(NF90_STRERROR(status)))
-
-               end if
-
-               status = NF90_CLOSE(UNIT)
-               _VERIFY(status)
-
-            end if ! MAPL_am_I_root
+            ! Root reads; its status goes to every rank, so all ranks fail together
+            ! instead of waiting in MPI_Bcast for a root that returned with an error
+            read_status = 0
+            if (MAPL_AM_I_ROOT()) call read_species_on_root(read_status)
+            call MAPL_CommsBcast(VM, read_status, 1, 0, _RC)
+            _VERIFY(read_status)
             call MPI_Bcast(PCHEM_STATE%MNCV, size(PCHEM_STATE%MNCV), MPI_REAL, 0, comm, status)
             _VERIFY(status)
             if (PCHEM_STATE%climYears == 1) then
@@ -982,6 +905,98 @@ contains
 
    contains
 
+      ! Root only: reads the two bracketing months of every species (and, with
+      ! H2O_ProdLoss, the water rates) into PCHEM_STATE
+      subroutine read_species_on_root(rc)
+         integer, intent(out) :: rc
+
+         integer :: status
+
+         status = NF90_OPEN(trim(PCHEMFILE), NF90_NOWRITE, UNIT)
+         _ASSERT(status == NF90_NOERR, 'Error opening file ' // trim(PCHEMFILE) // ': ' // trim(NF90_STRERROR(status)))
+
+         start(1) = 1
+         start(2) = 1
+         cnt(1) = PCHEM_STATE%NLATS
+         cnt(2) = PCHEM_STATE%NLEVS
+         cnt(3) = 1
+
+         do K = 1, PCHEM_STATE%NSPECIES
+            FieldName = PCHEM_STATE%ITEMNAMES(K)
+            status = NF90_INQ_VARID(UNIT, trim(FieldName), varid)
+            _ASSERT(status == NF90_NOERR, 'Error getting varid for variable ' // trim(FieldName) // ': ' // trim(NF90_STRERROR(status)))
+            ! Need two separate reads because INDX2 isn't always sequentially after INDX1, otherwise
+            ! we could combine the reads into one
+            start(3) = INDX1
+            status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%MNCV(:, :, K, 1), start, cnt)
+            _ASSERT(status == NF90_NOERR, 'Error reading lower bracket month: ' // trim(NF90_STRERROR(status)))
+            start(3) = INDX2
+            status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%MNCV(:, :, K, 2), start, cnt)
+            _ASSERT(status == NF90_NOERR, 'Error reading upper bracket month: ' // trim(NF90_STRERROR(status)))
+
+            ! Convert H2O to mass fraction.
+            if (K == PCHEM_STATE%H2O) then
+               PCHEM_STATE%MNCV(:, :, K, 1) = PCHEM_STATE%MNCV(:, :, K, 1) * (MAPL_H2OMW / MAPL_AIRMW)
+               PCHEM_STATE%MNCV(:, :, K, 2) = PCHEM_STATE%MNCV(:, :, K, 2) * (MAPL_H2OMW / MAPL_AIRMW)
+            end if
+
+            ! Production rates and loss frequencies. If multiple climYears, simply set to zero.
+            if (PCHEM_STATE%climYears == 1) then
+
+               status = NF90_INQ_VARID(UNIT, trim(FieldName) // '_PROD', varid)
+               _ASSERT(status == NF90_NOERR, 'Error getting varid for variable ' // trim(FieldName) // '_PROD: ' // trim(NF90_STRERROR(status)))
+               start(3) = INDX1
+               status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%MNPL(:, :, K, 1, 1), start, cnt)
+               _ASSERT(status == NF90_NOERR, 'Error reading lower bracket month for production: ' // trim(NF90_STRERROR(status)))
+               start(3) = INDX2
+               status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%MNPL(:, :, K, 1, 2), start, cnt)
+               _ASSERT(status == NF90_NOERR, 'Error reading upper bracket month for production: ' // trim(NF90_STRERROR(status)))
+               if (K == PCHEM_STATE%H2O) PCHEM_STATE%MNPL(:, :, K, 1, 1) = PCHEM_STATE%MNPL(:, :, K, 1, 1) &
+                    * (MAPL_H2OMW / MAPL_AIRMW)
+               if (K == PCHEM_STATE%H2O) PCHEM_STATE%MNPL(:, :, K, 1, 2) = PCHEM_STATE%MNPL(:, :, K, 1, 2) &
+                    * (MAPL_H2OMW / MAPL_AIRMW)
+               ! Loss
+               status = NF90_INQ_VARID(UNIT, trim(FieldName) // '_LOSS', varid)
+               _ASSERT(status == NF90_NOERR, 'Error getting varid for variable ' // trim(FieldName) // '_LOSS: ' // trim(NF90_STRERROR(status)))
+               start(3) = INDX1
+               status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%MNPL(:, :, K, 2, 1), start, cnt)
+               _ASSERT(status == NF90_NOERR, 'Error reading lower bracket month for loss: ' // trim(NF90_STRERROR(status)))
+               start(3) = INDX2
+               status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%MNPL(:, :, K, 2, 2), start, cnt)
+               _ASSERT(status == NF90_NOERR, 'Error reading upper bracket month for loss: ' // trim(NF90_STRERROR(status)))
+            end if
+
+         end do
+
+         !fli2 Read H2O production and loss rate if use_h2o_prodloss
+         if (USE_H2O_ProdLoss) then
+
+            status = NF90_INQ_VARID(UNIT, 'H2OprRate', varid)
+            _ASSERT(status == NF90_NOERR, 'Error getting varid for variable H2OprRate: ' // trim(NF90_STRERROR(status)))
+            start(3) = INDX1
+            status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%H2OprRate(:, :, 1), start, cnt)
+            _ASSERT(status == NF90_NOERR, 'Error reading lower bracket month: ' // trim(NF90_STRERROR(status)))
+            start(3) = INDX2
+            status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%H2OprRate(:, :, 2), start, cnt)
+            _ASSERT(status == NF90_NOERR, 'Error reading upper bracket month: ' // trim(NF90_STRERROR(status)))
+
+            status = NF90_INQ_VARID(UNIT, 'H2OlsRate', varid)
+            _ASSERT(status == NF90_NOERR, 'Error getting varid for variable H2OlsRate: ' // trim(NF90_STRERROR(status)))
+            start(3) = INDX1
+            status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%H2OlsRate(:, :, 1), start, cnt)
+            _ASSERT(status == NF90_NOERR, 'Error reading lower bracket month: ' // trim(NF90_STRERROR(status)))
+            start(3) = INDX2
+            status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%H2OlsRate(:, :, 2), start, cnt)
+            _ASSERT(status == NF90_NOERR, 'Error reading upper bracket month: ' // trim(NF90_STRERROR(status)))
+
+         end if
+
+         status = NF90_CLOSE(UNIT)
+         _VERIFY(status)
+
+         _RETURN(_SUCCESS)
+      end subroutine read_species_on_root
+
       ! rc added in MAPL3 (MAPL2's macros set the host's RC and returned from here
       ! only, so Run went on after a failure)
       subroutine UPDATE(NN, NAME, XX, rc)
@@ -1022,7 +1037,7 @@ contains
 
          ! If there are multiple climYears, we are not allowing production and loss.
          if (PCHEM_STATE%climYears > 1 .and. TAU <= 0.0) then
-            call logger%error('%a_RELAXTIME has value %g0', trim(NAME), TAU)
+            call logger%error('%a_RELAXTIME has value %es12.5', trim(NAME), TAU)
             _FAIL('PCHEM cannot run in P & L mode (' // trim(NAME) // '_RELAXTIME <= 0) with pchem_clim_years > 1')
          end if
 
@@ -1455,9 +1470,9 @@ contains
 
    ! Reads PCHEMFILE's dimensions, attributes, latitudes and pressures on root and
    ! broadcasts them; checks NSPECIES and, with several climatology years, climYears
-   subroutine read_clim_header(pchemfile, vm, logger, PCHEM_STATE, rc)
-      character(*), intent(in) :: pchemfile
-      type(ESMF_VM) :: vm ! no intent, as MAPL_CommsBcast's
+   subroutine read_clim_header(PCHEMFILE, VM, logger, PCHEM_STATE, rc)
+      character(*), intent(in) :: PCHEMFILE
+      type(ESMF_VM) :: VM ! no intent, as MAPL_CommsBcast's
       class(logger_t), pointer, intent(in) :: logger
       type(T_PCHEM_STATE), intent(inout) :: PCHEM_STATE
       integer, intent(out) :: rc
@@ -1466,10 +1481,44 @@ contains
       integer :: UNIT
       integer :: NSPECIES
       integer :: dimid, varid, climYears
+      integer :: read_status ! root's status, broadcast
 
-      if (MAPL_AM_I_ROOT()) then
-         status = NF90_OPEN(trim(pchemfile), NF90_NOWRITE, UNIT)
-         _ASSERT(status == NF90_NOERR, 'Error opening file ' // trim(pchemfile) // ': ' // trim(NF90_STRERROR(status)))
+      ! Root reads; its status goes to every rank, so all ranks fail together
+      ! instead of waiting in the broadcasts for a root that returned with an error
+      read_status = 0
+      if (MAPL_AM_I_ROOT()) call read_dims_on_root(read_status)
+      call MAPL_CommsBcast(VM, read_status, 1, 0, _RC)
+      _VERIFY(read_status)
+
+      call MAPL_CommsBcast(VM, PCHEM_STATE%NLATS, 1, 0, _RC)
+      call MAPL_CommsBcast(VM, PCHEM_STATE%NLEVS, 1, 0, _RC)
+      call MAPL_CommsBcast(VM, PCHEM_STATE%begClimYear, 1, 0, _RC)
+      call MAPL_CommsBcast(VM, PCHEM_STATE%endClimYear, 1, 0, _RC)
+
+      ! Allocate and read pchemfile's latitudes (radians) and pressures (Pa)
+      allocate(PCHEM_STATE%LATS(PCHEM_STATE%NLATS), _STAT)
+      allocate(PCHEM_STATE%LEVS(PCHEM_STATE%NLEVS), _STAT)
+
+      read_status = 0
+      if (MAPL_AM_I_ROOT()) call read_coords_on_root(read_status)
+      call MAPL_CommsBcast(VM, read_status, 1, 0, _RC)
+      _VERIFY(read_status)
+
+      call MAPL_CommsBcast(VM, PCHEM_STATE%LATS, size(PCHEM_STATE%LATS), 0, _RC)
+      call MAPL_CommsBcast(VM, PCHEM_STATE%LEVS, size(PCHEM_STATE%LEVS), 0, _RC)
+
+      _RETURN(_SUCCESS)
+
+   contains
+
+      ! Root only: opens pchemfile and reads its dimensions and attributes
+      subroutine read_dims_on_root(rc)
+         integer, intent(out) :: rc
+
+         integer :: status
+
+         status = NF90_OPEN(trim(PCHEMFILE), NF90_NOWRITE, UNIT)
+         _ASSERT(status == NF90_NOERR, 'Error opening file ' // trim(PCHEMFILE) // ': ' // trim(NF90_STRERROR(status)))
 
          ! Read various dimension and global information including
          ! number of levels, and the number of species in the pchemfile.
@@ -1484,7 +1533,7 @@ contains
          _ASSERT(status == NF90_NOERR, 'Error getting dimlen for lev: ' // trim(NF90_STRERROR(status)))
          status = NF90_GET_ATT(UNIT, NF90_GLOBAL, 'NSPECIES', NSPECIES)
          _ASSERT(status == NF90_NOERR, 'Error getting NSPECIES: ' // trim(NF90_STRERROR(status)))
-         _ASSERT(PCHEM_STATE%NSPECIES == NSPECIES, 'NSPECIES in ' // trim(pchemfile) // ' does not match the 7 species PCHEM expects')
+         _ASSERT(PCHEM_STATE%NSPECIES == NSPECIES, 'NSPECIES in ' // trim(PCHEMFILE) // ' does not match the 7 species PCHEM expects')
 
          ! With several climatology years, the global attributes give the first and last
          ! year and their number
@@ -1502,22 +1551,19 @@ contains
 
             if (climYears /= PCHEM_STATE%climYears) then
                call logger%error('Problem with %a: expecting %i0 years but there are %i0', &
-                    trim(pchemfile), PCHEM_STATE%climYears, climYears)
-               _FAIL('climYears in ' // trim(pchemfile) // ' does not match pchem_clim_years')
+                    trim(PCHEMFILE), PCHEM_STATE%climYears, climYears)
+               _FAIL('climYears in ' // trim(PCHEMFILE) // ' does not match pchem_clim_years')
             end if
          end if
-      end if ! MAPL_am_I_root
 
-      call MAPL_CommsBcast(vm, PCHEM_STATE%NLATS, 1, 0, _RC)
-      call MAPL_CommsBcast(vm, PCHEM_STATE%NLEVS, 1, 0, _RC)
-      call MAPL_CommsBcast(vm, PCHEM_STATE%begClimYear, 1, 0, _RC)
-      call MAPL_CommsBcast(vm, PCHEM_STATE%endClimYear, 1, 0, _RC)
+         _RETURN(_SUCCESS)
+      end subroutine read_dims_on_root
 
-      ! Allocate and read pchemfile's latitudes (radians) and pressures (Pa)
-      allocate(PCHEM_STATE%LATS(PCHEM_STATE%NLATS), _STAT)
-      allocate(PCHEM_STATE%LEVS(PCHEM_STATE%NLEVS), _STAT)
+      ! Root only: reads the latitudes and pressures and closes pchemfile
+      subroutine read_coords_on_root(rc)
+         integer, intent(out) :: rc
 
-      if (MAPL_AM_I_ROOT()) then
+         integer :: status
 
          status = NF90_INQ_VARID(UNIT, 'lat', varid)
          _ASSERT(status == NF90_NOERR, 'Error getting varid for lat: ' // trim(NF90_STRERROR(status)))
@@ -1527,19 +1573,15 @@ contains
          _ASSERT(status == NF90_NOERR, 'Error getting varid for lev: ' // trim(NF90_STRERROR(status)))
          status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%LEVS)
          _ASSERT(status == NF90_NOERR, 'Error getting values for lev: ' // trim(NF90_STRERROR(status)))
-      end if ! MAPL_am_I_root
 
-      call MAPL_CommsBcast(vm, PCHEM_STATE%LATS, size(PCHEM_STATE%LATS), 0, _RC)
-      call MAPL_CommsBcast(vm, PCHEM_STATE%LEVS, size(PCHEM_STATE%LEVS), 0, _RC)
-
-      ! Only root opened the file (MAPL2 closed an unset unit on every rank and
-      ! ignored the result)
-      if (MAPL_AM_I_ROOT()) then
+         ! Closed on root only (MAPL2 closed an unset unit on every rank and ignored
+         ! the result)
          status = NF90_CLOSE(UNIT)
-         _ASSERT(status == NF90_NOERR, 'Error closing file ' // trim(pchemfile) // ': ' // trim(NF90_STRERROR(status)))
-      end if
+         _ASSERT(status == NF90_NOERR, 'Error closing file ' // trim(PCHEMFILE) // ': ' // trim(NF90_STRERROR(status)))
 
-      _RETURN(_SUCCESS)
+         _RETURN(_SUCCESS)
+      end subroutine read_coords_on_root
+
    end subroutine read_clim_header
 
    ! Q from the TRCHEM service bundle, or null if no subscriber put it there. The
