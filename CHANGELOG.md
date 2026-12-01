@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reworked H2O and OX relaxation constraints
 - Updated mesospheric ozone photolysis behavior
 - Smoothed vertical transition in the water-vapor/plume loss term
+- Build ACHEM (ported to MAPL3) on `release/MAPL-v3`: `esma_add_subdirectories(Shared GOCART GEOSpchem_GridComp ACHEM)`
 
 ### Removed
 ### Fixed

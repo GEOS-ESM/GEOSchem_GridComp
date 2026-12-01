@@ -3,8 +3,9 @@ esma_set_this ()
 # On release/MAPL-v3: GOCART (for GOCART2G_GridComp), Shared (only the Chem_Base
 # subset in Shared/Chem_Base/CMakeLists.txt, for PCHEM's registry) and
 # GEOSpchem_GridComp (PCHEM, ported; built on its own, the parent library below
-# stays commented out). Restore subdirs as components are ported to MAPL3.
-esma_add_subdirectories(Shared GOCART GEOSpchem_GridComp)
+# stays commented out) and ACHEM (ported; uses GOCART's Process_Library, so it
+# comes after GOCART). Restore subdirs as components are ported to MAPL3.
+esma_add_subdirectories(Shared GOCART GEOSpchem_GridComp ACHEM)
 # esma_add_subdirectories(Shared GOCART TR GMI StratChem MAM MATRIX CARMA GAAS ACHEM)
 
 # Standalone regression tests of the ported components (regression/README.md)
