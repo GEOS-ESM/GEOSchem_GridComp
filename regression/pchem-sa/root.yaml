@@ -1,0 +1,47 @@
+---
+mapl:
+
+  setServices:
+    sharedObj: libconfigurable_gridcomp
+    userRoutine: setservices_
+
+  geometry:
+    esmf_geom:
+      class: CubedSphere
+      im_world: 12
+    vertical_grid:
+      grid_type: model
+      fields: {pressure: PLE}
+      num_levels: 181
+
+  children:
+    DataForPCHEM:
+      dso: libconfigurable_gridcomp.so
+      setservices: setservices_
+      config_file: data-for-pchem.yaml
+
+    PCHEM:
+      dso: libGEOSpchem_GridComp.so
+      setservices: pchem_setservices_
+      config_file: pchem.yaml
+
+    DataMoist:
+      dso: libconfigurable_gridcomp.so
+      setservices: setservices_
+      config_file: data-moist.yaml
+
+  # PCHEM's TRADV, TRDIFF, MTR and TRANA subscriptions are left unconnected, as
+  # Moist's in moist-gfdl1m-gf-uw-sa (README.md).
+  connections:
+    - src_name: PLE
+      src_comp: DataForPCHEM
+      dst_name: PLE
+      dst_comp: PCHEM
+    - src_name: TROPP
+      src_comp: DataForPCHEM
+      dst_name: TROPP
+      dst_comp: PCHEM
+    - src_name: TRCHEM
+      src_comp: PCHEM
+      dst_name: TRCHEM
+      dst_comp: DataMoist

@@ -1,0 +1,65 @@
+schema_version: 2.0.0
+component: PCHEM
+
+# PCHEM's imports, internals and exports, generated into PChem_Import___.h,
+# PChem_Internal___.h and PChem_Export___.h, included together in SetServices,
+# before the service specs.
+#
+# Not here (hand-written in SetServices): the TRCHEM service export, and the
+# service subscriptions that replace FRIENDLYTO (their items are read from the
+# <X>_SERVICES resources at run time).
+#
+# COND uses SetServices locals: IO3AINC (ALLOW_PCHEM_AINC_UPDATE) and
+# Doing_RATs (RATS_PROVIDER is PCHEM), as MAPL2's if blocks around the calls.
+#
+# From MAPL2: DEFAULT -> FILL; FRIENDLYTO dropped (services); the internals get
+# FILL 0.0 (MAPL2 zero-filled them, MAPL3 does not) and ADD2EXPORT (MAPL2
+# exported every FRIENDLYTO internal, and every PCHEM internal has one).
+
+category: IMPORT
+#--------------------------------------------------------------------------------------
+ NAME   | UNITS   | DIMS | VLOC | FILL | COND         | LONG NAME
+#--------------------------------------------------------------------------------------
+ PLE    | Pa      | xyz  | E    |      |              | air_pressure
+ TROPP  | Pa      | xy   | N    |      |              | tropopause_pressure
+# Only for offline use (AINC_UPDATE)
+ O3AINC | kg kg-1 | xyz  | C    | 0.0  | IO3AINC /= 0 | ozone_analysis_increment
+
+category: INTERNAL
+#----------------------------------------------------------------------------------------------------
+ NAME   | UNITS     | DIMS | VLOC | FILL | ADD2EXPORT | COND       | LONG NAME
+#----------------------------------------------------------------------------------------------------
+ OX     | mol mol-1 | xyz  | C    | 0.0  | T          | Doing_RATs | odd_oxygen_volume_mixing_ratio
+ N2O    | mol mol-1 | xyz  | C    | 0.0  | T          | Doing_RATs | nitrous_oxide_volume_mixing_ratio
+ CFC11  | mol mol-1 | xyz  | C    | 0.0  | T          | Doing_RATs | CFC11_(CCl3F)_volume_mixing_ratio
+ CFC12  | mol mol-1 | xyz  | C    | 0.0  | T          | Doing_RATs | CFC12_(CCl2F2)_volume_mixing_ratio
+ HCFC22 | mol mol-1 | xyz  | C    | 0.0  | T          | Doing_RATs | HCFC22_(CHClF2)_volume_mixing_ratio
+ CH4    | mol mol-1 | xyz  | C    | 0.0  | T          | Doing_RATs | methane_volume_mixing_ratio
+ AOA    | days      | xyz  | C    | 0.0  | T          |            | age_of_air
+
+category: EXPORT
+#-----------------------------------------------------------------------------------------------------------------------
+ NAME        | UNITS         | DIMS | VLOC | COND       | LONG NAME
+#-----------------------------------------------------------------------------------------------------------------------
+ OX_TEND     | mol mol-1 s-1 | xyz  | C    | Doing_RATs | tendency_of_odd_oxygen_mixing_ratio_due_to_chemistry
+ OX_PCRIT    | Pa            | xy   | N    | Doing_RATs | OX relaxation critical pressure
+ H2O_TEND    | kg kg-1 s-1   | xyz  | C    | Doing_RATs | tendency_of_water_vapor_mixing_ratio_due_to_chemistry
+ H2O_PCRIT   | Pa            | xy   | N    | Doing_RATs | H2O relaxation critical pressure
+ OX_PROD     | mol mol-1 s-1 | xyz  | C    | Doing_RATs | tendency_of_odd_oxygen_volume_mixing_ratio_due_to_production
+ OX_LOSS     | mol mol-1 s-1 | xyz  | C    | Doing_RATs | tendency_of_odd_oxygen_volume_mixing_ratio_due_to_loss
+ N2O_PROD    | mol mol-1 s-1 | xyz  | C    | Doing_RATs | tendency_of_nitrous_oxide_volume_mixing_ratio_due_to_production
+ N2O_LOSS    | mol mol-1 s-1 | xyz  | C    | Doing_RATs | tendency_of_nitrous_oxide_volume_mixing_ratio_due_to_loss
+ CFC11_PROD  | mol mol-1 s-1 | xyz  | C    | Doing_RATs | tendency_of_CFC11_volume_mixing_ratio_due_to_production
+ CFC11_LOSS  | mol mol-1 s-1 | xyz  | C    | Doing_RATs | tendency_of_CFC11_volume_mixing_ratio_due_to_loss
+ CFC12_PROD  | mol mol-1 s-1 | xyz  | C    | Doing_RATs | tendency_of_CFC12_volume_mixing_ratio_due_to_production
+ CFC12_LOSS  | mol mol-1 s-1 | xyz  | C    | Doing_RATs | tendency_of_CFC12_volume_mixing_ratio_due_to_loss
+ HCFC22_PROD | mol mol-1 s-1 | xyz  | C    | Doing_RATs | tendency_of_HCFC22_volume_mixing_ratio_due_to_production
+ HCFC22_LOSS | mol mol-1 s-1 | xyz  | C    | Doing_RATs | tendency_of_HCFC22_volume_mixing_ratio_due_to_loss
+ CH4_PROD    | mol mol-1 s-1 | xyz  | C    | Doing_RATs | tendency_of_methane_volume_mixing_ratio_due_to_production
+ CH4_LOSS    | mol mol-1 s-1 | xyz  | C    | Doing_RATs | tendency_of_methane_volume_mixing_ratio_due_to_loss
+ H2O_PROD    | s-1           | xyz  | C    | Doing_RATs | tendency_of_specific_humidity_due_to_production
+ H2O_LOSS    | s-1           | xyz  | C    | Doing_RATs | tendency_of_specific_humidity_due_to_loss
+ O3          | kg kg-1       | xyz  | C    | Doing_RATs | ozone_mass_mixing_ratio
+ O3PPMV      | ppmv          | xyz  | C    | Doing_RATs | ozone_volume_mixing_ratio
+ TO3         | Dobsons       | xy   | N    | Doing_RATs | total_column_ozone
+ TTO3        | Dobsons       | xy   | N    | Doing_RATs | tropospheric_column_ozone

@@ -1,0 +1,27 @@
+# Stands in for Moist: subscribes Q to PCHEM's TRCHEM service, as Moist does
+# (MAPL2: Q FRIENDLYTO CHEMISTRY). PCHEM finds Q in the bundle by its
+# standard_name (get_chem_updated_q) and updates it in place, so the checkpointed
+# Q is PCHEM's water update. Restarted from the capture's "before" Q.
+mapl:
+
+  setServices:
+    sharedObj: libconfigurable_gridcomp
+    userRoutine: setservices_
+
+  misc:
+    restart:
+      internal: true
+    checkpoint:
+      internal: true
+
+  states:
+    internal:
+      Q:
+        standard_name: "specific_humidity"
+        units: "kg kg-1"
+        vertical_dim_spec: "center"
+
+    import:
+      TRCHEM:
+        class: service
+        items: [Q]
