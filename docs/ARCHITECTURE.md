@@ -38,7 +38,7 @@ The parent declares none of its own. Child imports that no sibling satisfies bec
 
 ### Services
 
-The Chemistry parent provides no service and subscribes to none. Its children replace MAPL2's `FRIENDLYTO` with service subscriptions of their own transported tracers: `TRADV` (advection, provided by FV3) for `DYNAMICS`, `TRDIFF` (Turbulence) for `TURBULENCE`, `MTR` (Moist's convective transport) for `MOIST`, `TRANA` (the analysis increments applied by the Agcm) for `ANALYSIS`, as GOCART2G's instances do for `TRADV`. PCHEM is meant to provide `TRCHEM`, to which Moist subscribes `Q` so that PCHEM can update water vapour. The Chemistry-internal friendly targets (`STRATCHEM`, `GMICHEM`, `GEOSCHEMCHEM`, `TR`) have no MAPL3 counterpart yet.
+The Chemistry parent provides no service and subscribes to none. Its children replace MAPL2's `FRIENDLYTO` with service subscriptions of their own transported tracers: `TRADV` (advection, provided by FV3) for `DYNAMICS`, `TRDIFF` (Turbulence) for `TURBULENCE`, `MTR` (Moist's convective transport) for `MOIST`, `TRANA` (the analysis increments applied by the Agcm) for `ANALYSIS`, as GOCART2G's instances do for `TRADV`. PCHEM's subscriptions are set per species at run time (`<X>_SERVICES`, `GEOSpchem_GridComp/mapl3-friendlies-to-services.md`). PCHEM provides `TRCHEM`, to which Moist subscribes `Q` so that PCHEM can update water vapour. The Chemistry-internal friendly targets (`STRATCHEM`, `GMICHEM`, `GEOSCHEMCHEM`, `TR`) have no MAPL3 counterpart yet.
 
 ## Invariants
 

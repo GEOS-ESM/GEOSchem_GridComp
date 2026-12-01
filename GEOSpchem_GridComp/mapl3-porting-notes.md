@@ -1,6 +1,6 @@
 # GEOS_PChemGridComp MAPL3 porting plan
 
-Status (2026-11-30): steps 0 (code sync only; MAPL2 capture not done) and 1 to 7 done, on branch `feature/pchakrab/merge-develop-pchem` (off `release/MAPL-v3`). D1 to D5 decided; D6 open. `Chem_Base` and `GEOSpchem_GridComp` build (2026-11-30); not run yet.
+Status (2026-11-30): steps 0 (code sync only; MAPL2 capture not done) and 1 to 7 done, step 9 done (Moist's part in `GEOSgcm_GridComp` on branch `feature/pchakrab/moist-trchem-pchem-ported`), on branch `feature/pchakrab/port-pchem-to-mapl3` (off `release/MAPL-v3`). D1 to D5 decided; D6 open. `Chem_Base` and `GEOSpchem_GridComp` build (2026-11-30, after commit `56b828d`); not run yet.
 
 Derived from the Moist notes (`GEOSgcm_GridComp`: `GEOSagcm_GridComp/GEOSphysics_GridComp/GEOSmoist_GridComp/mapl3-porting-notes.md`, `mapl3-friendlies-to-services.md`), the Radiation notes (`@GEOSradiation_GridComp/mapl3-porting-notes.md` and those of `GEOSirrad_GridComp`, `GEOSsolar_GridComp`, `GEOSsatsim_GridComp`), the GOCART2G notes (`SU2G_GridComp`, `CA2G_GridComp`, `NI2G_GridComp`), the "Porting to MAPL3" rules in the `GEOSgcm_GridComp` `AGENTS.md`, and this repository's `docs/ARCHITECTURE.md`. Their general lessons are not repeated here.
 
@@ -133,6 +133,8 @@ Derived from the Moist notes (`GEOSgcm_GridComp`: `GEOSagcm_GridComp/GEOSphysics
 
 ### 9. Documents
 `docs/ARCHITECTURE.md` and `AGENTS.md` here (build status, PCHEM entry), `CHANGELOG.md` (required by `changelog-enforcer.yml`), Moist's `mapl3-friendlies-to-services.md` (`TRCHEM` provider), this file.
+
+**Done (2026-11-30).** `CHANGELOG.md`: one `Added` entry under `[Unreleased]` for the port and the `Chem_Base` subset. `AGENTS.md`: build status already from step 7; the `ANALYSIS_OX_PROVIDER` trap notes the MAPL3 form of the check; "verified against" moved to `56b828d`. `docs/ARCHITECTURE.md`: PCHEM provides `TRCHEM` (was "is meant to") and sets its subscriptions per species. `mapl3-friendlies-to-services.md`: the `TURBULENCE` row names Turbulence's port branch. In `GEOSgcm_GridComp`, branch `feature/pchakrab/moist-trchem-pchem-ported`: Moist's `TRCHEM` comment in `GEOS_MoistGridComp.F90` SetServices, its `mapl3-friendlies-to-services.md` (`CHEMISTRY` row, "Chemistry: `TRCHEM`") and its `mapl3-porting-notes.md` now say PCHEM provides `TRCHEM`.
 
 ### 10. Wiring (blocked)
 Chemistry parent, Physics and Agcm are MAPL2. Connecting `TRCHEM` to Moist, PCHEM's subscriptions to DynCore's `TRADV`, Turbulence's `TRDIFF`, Moist's `MTR` and the Agcm's `TRANA`, and the `RATS_PROVIDER`/`ANALYSIS_OX_PROVIDER` re-exports waits on those ports.

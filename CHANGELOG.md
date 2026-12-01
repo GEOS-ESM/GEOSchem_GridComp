@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Added agent-oriented architecture documentation (`AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/decisions.md`)
+- Ported PCHEM (`GEOSpchem_GridComp`) to MAPL3 and built it on the MAPL3 line, with a MAPL3 subset of `Shared/Chem_Base` for its registry: state specs in `PChem_StateSpecs.rc`, `<X>_SERVICES` service subscriptions in place of `<X>_FRIENDLIES`, and a `TRCHEM` service through which PCHEM updates Moist's `Q` (`GEOSpchem_GridComp/mapl3-porting-notes.md`)
 
 ### Changed
 

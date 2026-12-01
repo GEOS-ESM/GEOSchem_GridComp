@@ -1,6 +1,6 @@
 # GEOSchem_GridComp: guide for agents
 
-**Describes:** the MAPL3 line, branch `release/MAPL-v3`; verified against `GEOSchem_GridComp` @ `3e840e0` (2026-11-30).
+**Describes:** the MAPL3 line, branch `release/MAPL-v3`; verified against `GEOSchem_GridComp` @ `56b828d` (2026-11-30).
 **Placement:** `src/Components/@GEOSgcm_GridComp/GEOSagcm_GridComp/GEOSphysics_GridComp/@GEOSchem_GridComp` in the GEOSgcm fixture (`components.yaml`); other fixtures may place it elsewhere. Paths below are relative to this repository.
 
 > **Only `@GOCART`, `GEOSpchem_GridComp` and part of `Shared/Chem_Base` are built on this line.** `CMakeLists.txt` calls `esma_add_subdirectories(Shared GOCART GEOSpchem_GridComp)`; `Shared/CMakeLists.txt` adds only `Chem_Base`, and `Shared/Chem_Base/CMakeLists.txt` builds only the registry, init, array and Mie modules (no GFIO or SimpleBundle I/O, no `Chem_Mod`, no executables). The Chemistry parent (`GEOS_ChemGridComp.F90`), `CHEMENV` (`GEOS_ChemEnvGridComp.F90`), the other in-repository children (`HEMCO_GridComp`, `DNA_GridComp`, `GEOSCHEMchem_GridComp`), the rest of `Shared` (`Chem_Shared`, `HEMCO`) and the other nested child repositories are MAPL2 code, commented out of `CMakeLists.txt` and kept for a later port. Do not port or fix that code unless asked. The Physics library that would add `CHEMISTRY` (`../GEOS_PhysicsGridComp.F90`) is not compiled on this line either.
@@ -31,7 +31,7 @@ These describe the MAPL2 code as it is, which a port has to keep or replace.
 - **`providerName` is reused** in SetServices: after the `AERO_PROVIDER` block it holds the aerosol provider, and later tests on it select the GMI, CARMA and GOCART couplings.
 - **SetServices writes to the shared config** (`SULFURIC_ACID_SOURCE` with `ENABLE_CARMA`) and **reads child resource files** (`HEMCO_GridComp.rc`, `GMI_GridComp.rc` with `ENABLE_HEMCO`), and stops if HEMCO and GMI disagree.
 - **Friendly names are exact strings.** Init collects only the eight `FriendlyTo...` names it lists into `CHEM_TRACERS`; the increments in `CHEMTRI`/`CHEMTRIr1` are right only because those entries reference the children's arrays.
-- **PCHEM as `ANALYSIS_OX_PROVIDER` needs `ANALYSIS` in `OX_FRIENDLIES`,** or its SetServices stops.
+- **PCHEM as `ANALYSIS_OX_PROVIDER` needs `ANALYSIS` in `OX_FRIENDLIES`,** or its SetServices stops. The MAPL3 port keeps the check as "`OX_SERVICES` contains `TRANA`".
 - **A missing child directory builds as a stub** (`esma_add_library` `SUBCOMPONENTS`), as `H2O_GridComp` does on the MAPL2 line.
 
 ## Build and test

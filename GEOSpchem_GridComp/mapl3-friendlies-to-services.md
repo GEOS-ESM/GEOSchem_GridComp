@@ -36,7 +36,7 @@ MAPL3 has no friendliness. A component that lets another act on its internals su
 | MAPL2 friendly name | MAPL3 service | Provider | Standard name |
 |---|---|---|---|
 | `DYNAMICS` | `TRADV` | DynCore (FVdycoreCubed) | `advected_quantities` |
-| `TURBULENCE` | `TRDIFF` | Turbulence (not ported; placeholder name, as Moist) | `turbulently_diffused_quantities` |
+| `TURBULENCE` | `TRDIFF` | Turbulence (port on `GEOSgcm_GridComp` `feature/bmauer/port-turbulence-to-mapl3`, not merged) | `turbulently_diffused_quantities` |
 | `MOIST` | `MTR` | Moist | `tracers_for_moist` |
 | `ANALYSIS` | `TRANA` | AGCM (not ported; MAPL2 bundle name, as Moist) | `analyzed_quantities` |
 | PCHEM's own name, anything else | none | | |
