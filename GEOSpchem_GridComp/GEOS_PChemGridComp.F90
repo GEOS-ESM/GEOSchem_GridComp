@@ -112,6 +112,7 @@ module GEOS_PChemGridCompMod
   use ESMF
   use MAPL
   use Chem_Mod
+  use GEOS_ConfigMod, only: jason_on
   use netcdf
 
   
@@ -1783,7 +1784,7 @@ contains
        end do
 
        if(trim(NAME)=="H2O") then
-           if (LM == 72) then
+           if (jason_on(MAPL, 'CHM', LM)) then
               call MAPL_GetResource(MAPL, DELP,  LABEL=trim(NAME)//"_DELP:" , DEFAULT=5000. ,RC=STATUS)
               VERIFY_(STATUS)
            else
@@ -1829,7 +1830,7 @@ contains
               deallocate(WRK)
            endif
         elseif(trim(NAME)=="OX") then
-           if (LM == 72) then
+           if (jason_on(MAPL, 'CHM', LM)) then
               call MAPL_GetResource(MAPL, DELP,  LABEL=trim(NAME)//"_DELP:" , DEFAULT=5000. ,RC=STATUS)
               VERIFY_(STATUS)
            else
@@ -1951,7 +1952,7 @@ contains
        enddo
     end do
 
-    if (LM == 72) then
+    if (jason_on(MAPL, 'CHM', LM)) then
        call MAPL_GetResource(MAPL, DELP,  LABEL=trim(NAME)//"_DELP:" , DEFAULT=5000. ,RC=STATUS)
        VERIFY_(STATUS)
        call MAPL_GetResource(MAPL, PCRIT, LABEL=trim(NAME)//"_PCRIT:", DEFAULT=20000., RC=STATUS)
