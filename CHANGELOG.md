@@ -11,8 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Added agent-oriented architecture documentation (`AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/decisions.md`)
+- Ported PCHEM (`GEOSpchem_GridComp`) to MAPL3 and built it on the MAPL3 line, with a MAPL3 subset of `Shared/Chem_Base` for its registry: state specs in `PChem_StateSpecs.rc`, `<X>_SERVICES` service subscriptions in place of `<X>_FRIENDLIES`, and a `TRCHEM` service through which PCHEM updates Moist's `Q`, and a standalone regression test `pchem-sa` that matches a MAPL2 capture bit for bit (`GEOSpchem_GridComp/mapl3-porting-notes.md`, `regression/README.md`)
 
 ### Changed
+
+- Restores Jason/GCMv10 PCHEM behavior for default L72 configuration while enhancing non-L72 behavior
+- Reworked H2O and OX relaxation constraints
+- Updated mesospheric ozone photolysis behavior
+- Smoothed vertical transition in the water-vapor/plume loss term
+
 ### Removed
 ### Fixed
 ### Deprecated

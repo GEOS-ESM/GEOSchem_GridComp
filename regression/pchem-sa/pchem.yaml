@@ -1,0 +1,48 @@
+# The MAPL2 capture's settings (~/AGCM.rc, C12L181), labels without the colon.
+# Keys not set here (<X>_PCRIT, <X>_DELP, <X>_FIXED_VALUE, OX_TROPP_OFFSET and
+# the other orbit keys) are at the code defaults, as in the capture.
+
+RATS_PROVIDER: PCHEM
+ANALYSIS_OX_PROVIDER: PCHEM
+
+pchem_clim: species.data
+pchem_clim_years: 48
+
+H2O_ProdLoss: 0
+ALLOW_PCHEM_AINC_UPDATE: 0
+
+OX_RELAXTIME: 259200.
+CH4_RELAXTIME: 259200.
+N2O_RELAXTIME: 259200.
+CFC11_RELAXTIME: 259200.
+CFC12_RELAXTIME: 259200.
+HCFC22_RELAXTIME: 259200.
+H2O_RELAXTIME: 259200.
+
+# MAPL2's <X>_FRIENDLIES converted (../../GEOSpchem_GridComp/mapl3-friendlies-to-services.md); no
+# AOA_SERVICES, as no AOA_FRIENDLIES. The subscriptions are unconnected here.
+OX_SERVICES: [TRADV, TRDIFF, MTR, TRANA]
+CH4_SERVICES: [TRADV, TRDIFF, MTR]
+N2O_SERVICES: [TRADV, TRDIFF, MTR]
+CFC11_SERVICES: [TRADV, TRDIFF, MTR]
+CFC12_SERVICES: [TRADV, TRDIFF, MTR]
+HCFC22_SERVICES: [TRADV, TRDIFF, MTR]
+
+# Orbit
+EOT: true
+ORBIT_ANAL2B: true
+
+mapl:
+  setServices:
+    sharedObj: libGEOSpchem_GridComp
+    userRoutine: pchem_setservices_
+
+  # Exports are activated by HIST (history.yaml), not activate_all_exports:
+  # an export this configuration never writes would be allocated uninitialized.
+  misc:
+    restart:
+      internal: true
+    checkpoint:
+      export: true
+      import: true
+      internal: true
