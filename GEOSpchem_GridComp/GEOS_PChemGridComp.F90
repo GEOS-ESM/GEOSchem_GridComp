@@ -198,7 +198,7 @@ contains
       type(StringVector) :: CONVECTED ! MTR    (MAPL2: FRIENDLYTO MOIST)
       type(StringVector) :: ANALYZED ! TRANA  (MAPL2: FRIENDLYTO ANALYSIS)
 
-      logical :: Doing_RATs
+      logical :: DOING_RATS
       integer :: IO3AINC
 
       call MAPL_GridCompGet(gc, logger=logger, _RC)
@@ -229,13 +229,12 @@ contains
       ! Set the state variable specs.
 
       ! Add species to the internals and exports only if PCHEM is the RATS provider
-      ! (Doing_RATs is the COND of those rows in PChem_StateSpecs.rc)
+      ! (DOING_RATS is the COND of those rows in PChem_StateSpecs.rc)
       call MAPL_GridCompGetResource(gc, 'RATS_PROVIDER', providerName, default='PCHEM', _RC)
-
       if (providerName == "PCHEM") then
-         Doing_RATs = .true.
+         DOING_RATS = .true.
       else
-         Doing_RATs = .false.
+         DOING_RATS = .false.
       end if
 
       !BOS
@@ -297,7 +296,7 @@ contains
       ! The six species are internals only if PCHEM is the RATS provider, so their
       ! lists are used only then (MAPL2 likewise ignored their friendlies); AOA
       ! always is.
-      if (Doing_RATs) then
+      if (DOING_RATS) then
          call sort_by_service('OX', OX_SERVICES, ADVECTED, DIFFUSED, CONVECTED, ANALYZED, _RC)
          call sort_by_service('N2O', N2O_SERVICES, ADVECTED, DIFFUSED, CONVECTED, ANALYZED, _RC)
          call sort_by_service('CFC11', CFC11_SERVICES, ADVECTED, DIFFUSED, CONVECTED, ANALYZED, _RC)
@@ -382,7 +381,7 @@ contains
 
       character(len=:), allocatable :: PCHEMFILE
       character(len=:), allocatable :: providerName
-      logical :: Doing_RATs
+      logical :: DOING_RATS
 
       integer :: H2O_ProdLoss
       logical :: USE_H2O_ProdLoss
@@ -443,14 +442,13 @@ contains
 
       ! Is PCHEM the RATs provider?
       call MAPL_GridCompGetResource(gc, 'RATS_PROVIDER', providerName, default='PCHEM', _RC)
-
       if (providerName == "PCHEM") then
-         Doing_RATs = .true.
+         DOING_RATS = .true.
       else
-         Doing_RATs = .false.
+         DOING_RATS = .false.
       end if
 
-      NeedRATsFile: if (Doing_RATs) then
+      NeedRATsFile: if (DOING_RATS) then
 
          ! Get file for monthly climatology of production rates and loss frequencies.
          call MAPL_GridCompGetResource(gc, 'pchem_clim', PCHEMFILE, default='pchem_clim.dat', _RC)
@@ -459,7 +457,6 @@ contains
          call MAPL_GridCompGetResource(gc, 'pchem_clim_years', PCHEM_STATE%climYears, default=1, _RC)
 
          call MAPL_GridCompGetResource(gc, 'H2O_ProdLoss', H2O_ProdLoss, default=0, _RC)
-
          USE_H2O_ProdLoss = H2O_ProdLoss /= 0
 
          call MAPL_GridCompTimerStart(gc, "-Read Header", _RC)
@@ -556,13 +553,10 @@ contains
       integer :: N
       integer :: YY, MM, DD
       integer :: CCYY
-      integer :: start(3), cnt(3), UNIT, K, varid, comm, info
-      integer :: read_status ! root's status in the climatology read, broadcast
       real :: FAC
       real :: DT
 
       character(len=:), allocatable :: PCHEMFILE
-      character(len=ESMF_MAXSTR) :: FieldName
 
       ! pointers to import
       real, pointer, dimension(:, :, :) :: PLE
@@ -612,7 +606,7 @@ contains
       type(ESMF_TimeInterval) :: oneMonth
 
       character(len=:), allocatable :: providerName
-      logical :: Doing_RATs
+      logical :: DOING_RATS
 
       logical :: USE_H2O_ProdLoss
       integer :: H2O_ProdLoss
@@ -642,19 +636,17 @@ contains
       call ESMF_ClockGet(clock, currTime=currTime, _RC)
 
       call MAPL_GridCompGetResource(gc, 'H2O_ProdLoss', H2O_ProdLoss, default=0, _RC)
-
       USE_H2O_ProdLoss = H2O_ProdLoss /= 0
 
       ! Is PCHEM the RATs provider?
       call MAPL_GridCompGetResource(gc, 'RATS_PROVIDER', providerName, default='PCHEM', _RC)
-
       if (providerName == "PCHEM") then
-         Doing_RATs = .true.
+         DOING_RATS = .true.
       else
-         Doing_RATs = .false.
+         DOING_RATS = .false.
       end if
 
-      ProvidingRATs: if (Doing_RATs) then
+      ProvidingRATs: if (DOING_RATS) then
 
          ! Allocate space for interpolation
 
@@ -715,22 +707,7 @@ contains
             call MAPL_GridCompTimerStop(gc, "RUN", _RC)
             call MAPL_GridCompTimerStart(gc, "-Read Species", _RC)
             call MAPL_GridCompGetResource(gc, 'pchem_clim', PCHEMFILE, default='pchem_clim.dat', _RC)
-
-            call ESMF_VMGet(VM, mpiCommunicator=comm, _RC)
-
-            ! Root reads; its status goes to every rank, so all ranks fail together
-            ! instead of waiting in MPI_Bcast for a root that returned with an error
-            read_status = 0
-            if (MAPL_AM_I_ROOT()) call read_species_on_root(read_status)
-            call MAPL_CommsBcast(VM, read_status, 1, 0, _RC)
-            _VERIFY(read_status)
-            call MPI_Bcast(PCHEM_STATE%MNCV, size(PCHEM_STATE%MNCV), MPI_REAL, 0, comm, status)
-            _VERIFY(status)
-            if (PCHEM_STATE%climYears == 1) then
-               call MPI_Bcast(PCHEM_STATE%MNPL, size(PCHEM_STATE%MNPL), MPI_REAL, 0, comm, status)
-               _VERIFY(status)
-            end if
-
+            call read_clim_species(PCHEMFILE, VM, INDX1, INDX2, USE_H2O_ProdLoss, PCHEM_STATE, _RC)
             call MAPL_GridCompTimerStop(gc, "-Read Species", _RC)
             call MAPL_GridCompTimerStart(gc, "RUN", _RC)
 
@@ -785,13 +762,11 @@ contains
          ! was friendly to CHEMISTRY).
          call get_chem_updated_q(import, export, H2O, _RC)
          if (associated(H2O)) then
-
             if (USE_H2O_ProdLoss) then
                call UPDATE_H2O_PL('H2O', H2O, _RC)
             else
                call UPDATE(PCHEM_STATE%H2O, 'H2O', H2O, _RC)
             end if
-
          end if
 
          ! Ozone
@@ -809,8 +784,8 @@ contains
             allocate(WGT(IM, JM), _STAT)
 
             call MAPL_SunGetInsolation(LONS, LATS, &
-                 PCHEM_STATE%orbit, ZTH, O3VMR, clock=clock, & ! I dont need SLR, but it is not optional.
-                 _RC)
+                 PCHEM_STATE%orbit, ZTH, O3VMR, & ! I dont need SLR, but its not optional
+                 clock=clock, _RC)
 
             if (associated(TO3)) TO3 = 0.00
             if (associated(TTO3)) TTO3 = 0.00
@@ -823,7 +798,6 @@ contains
                ! In the mesosphere (P < 100 Pa), Odd Oxygen (OX) partitions into O and O3.
                ! During the day, photolysis reduces the O3 fraction.
                ! 1. We use a smooth ramp based on Zenith angle (ZTH) across the terminator.
-
                where (PL(:, :, L) < 100.0)
                   ! Smooth daylight weight: 0.0 in dark, ramps to 1.0 shortly after sunrise
                   ! (Assuming ZTH is cosine of zenith angle, ZTH/0.1 ramps up by ~84 deg)
@@ -832,20 +806,15 @@ contains
                   elsewhere
                   O3VMR = OX(:, :, L)
                end where
-
                if (associated(O3)) O3(:, :, L) = O3VMR * (MAPL_O3MW / MAPL_AIRMW)
                if (associated(O3PPMV)) O3PPMV(:, :, L) = O3VMR * 1.e6
 
                ! Total ozone.  Sum on layer the following:
                !   O3(vmr) * Avogadro's number * dp / ( mwt air * g ),
                !   which yields the number of molecules m^{-2}.
-               ! ---------------------------------------------------
-
                if (associated(TTO3) .or. associated(TO3)) then
                   WRK = O3VMR * (PLE(:, :, L) - PLE(:, :, L - 1)) * (DOBSONS_PER_MOLE / (MAPL_AIRMW * MAPL_GRAV))
-
                   if (associated(TO3)) TO3 = TO3 + WRK
-
                   if (associated(TTO3)) then
                      WGT = MAX(0.0, MIN(1.0, (PLE(:, :, L) - TROPP) / (PLE(:, :, L) - PLE(:, :, L - 1))))
                      TTO3 = TTO3 + WRK * WGT
@@ -869,17 +838,14 @@ contains
       end if ProvidingRATs
 
       ! Age of air
-
       call MAPL_StateGetPointer(INTERNAL, AOA, 'AOA', _RC)
-
       AOA = AOA + (DT / 86400.0)
       AOA(:, :, LM) = 0.0
 
       PCHEM_STATE%lastTimeHere = currTime
 
       ! Clean-up
-
-      if (Doing_RATs) then
+      if (DOING_RATS) then
          deallocate(PROD_INT)
          deallocate(LOSS_INT)
 
@@ -895,107 +861,13 @@ contains
       end if
 
       ! Stop timer
-
       call MAPL_GridCompTimerStop(gc, "RUN", _RC)
       call MAPL_GridCompTimerStop(gc, "TOTAL", _RC)
 
       !  All done
-
       _RETURN(_SUCCESS)
 
    contains
-
-      ! Root only: reads the two bracketing months of every species (and, with
-      ! H2O_ProdLoss, the water rates) into PCHEM_STATE
-      subroutine read_species_on_root(rc)
-         integer, intent(out) :: rc
-
-         integer :: status
-
-         status = NF90_OPEN(trim(PCHEMFILE), NF90_NOWRITE, UNIT)
-         _ASSERT(status == NF90_NOERR, 'Error opening file ' // trim(PCHEMFILE) // ': ' // trim(NF90_STRERROR(status)))
-
-         start(1) = 1
-         start(2) = 1
-         cnt(1) = PCHEM_STATE%NLATS
-         cnt(2) = PCHEM_STATE%NLEVS
-         cnt(3) = 1
-
-         do K = 1, PCHEM_STATE%NSPECIES
-            FieldName = PCHEM_STATE%ITEMNAMES(K)
-            status = NF90_INQ_VARID(UNIT, trim(FieldName), varid)
-            _ASSERT(status == NF90_NOERR, 'Error getting varid for variable ' // trim(FieldName) // ': ' // trim(NF90_STRERROR(status)))
-            ! Need two separate reads because INDX2 isn't always sequentially after INDX1, otherwise
-            ! we could combine the reads into one
-            start(3) = INDX1
-            status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%MNCV(:, :, K, 1), start, cnt)
-            _ASSERT(status == NF90_NOERR, 'Error reading lower bracket month: ' // trim(NF90_STRERROR(status)))
-            start(3) = INDX2
-            status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%MNCV(:, :, K, 2), start, cnt)
-            _ASSERT(status == NF90_NOERR, 'Error reading upper bracket month: ' // trim(NF90_STRERROR(status)))
-
-            ! Convert H2O to mass fraction.
-            if (K == PCHEM_STATE%H2O) then
-               PCHEM_STATE%MNCV(:, :, K, 1) = PCHEM_STATE%MNCV(:, :, K, 1) * (MAPL_H2OMW / MAPL_AIRMW)
-               PCHEM_STATE%MNCV(:, :, K, 2) = PCHEM_STATE%MNCV(:, :, K, 2) * (MAPL_H2OMW / MAPL_AIRMW)
-            end if
-
-            ! Production rates and loss frequencies. If multiple climYears, simply set to zero.
-            if (PCHEM_STATE%climYears == 1) then
-
-               status = NF90_INQ_VARID(UNIT, trim(FieldName) // '_PROD', varid)
-               _ASSERT(status == NF90_NOERR, 'Error getting varid for variable ' // trim(FieldName) // '_PROD: ' // trim(NF90_STRERROR(status)))
-               start(3) = INDX1
-               status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%MNPL(:, :, K, 1, 1), start, cnt)
-               _ASSERT(status == NF90_NOERR, 'Error reading lower bracket month for production: ' // trim(NF90_STRERROR(status)))
-               start(3) = INDX2
-               status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%MNPL(:, :, K, 1, 2), start, cnt)
-               _ASSERT(status == NF90_NOERR, 'Error reading upper bracket month for production: ' // trim(NF90_STRERROR(status)))
-               if (K == PCHEM_STATE%H2O) PCHEM_STATE%MNPL(:, :, K, 1, 1) = PCHEM_STATE%MNPL(:, :, K, 1, 1) &
-                    * (MAPL_H2OMW / MAPL_AIRMW)
-               if (K == PCHEM_STATE%H2O) PCHEM_STATE%MNPL(:, :, K, 1, 2) = PCHEM_STATE%MNPL(:, :, K, 1, 2) &
-                    * (MAPL_H2OMW / MAPL_AIRMW)
-               ! Loss
-               status = NF90_INQ_VARID(UNIT, trim(FieldName) // '_LOSS', varid)
-               _ASSERT(status == NF90_NOERR, 'Error getting varid for variable ' // trim(FieldName) // '_LOSS: ' // trim(NF90_STRERROR(status)))
-               start(3) = INDX1
-               status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%MNPL(:, :, K, 2, 1), start, cnt)
-               _ASSERT(status == NF90_NOERR, 'Error reading lower bracket month for loss: ' // trim(NF90_STRERROR(status)))
-               start(3) = INDX2
-               status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%MNPL(:, :, K, 2, 2), start, cnt)
-               _ASSERT(status == NF90_NOERR, 'Error reading upper bracket month for loss: ' // trim(NF90_STRERROR(status)))
-            end if
-
-         end do
-
-         !fli2 Read H2O production and loss rate if use_h2o_prodloss
-         if (USE_H2O_ProdLoss) then
-
-            status = NF90_INQ_VARID(UNIT, 'H2OprRate', varid)
-            _ASSERT(status == NF90_NOERR, 'Error getting varid for variable H2OprRate: ' // trim(NF90_STRERROR(status)))
-            start(3) = INDX1
-            status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%H2OprRate(:, :, 1), start, cnt)
-            _ASSERT(status == NF90_NOERR, 'Error reading lower bracket month: ' // trim(NF90_STRERROR(status)))
-            start(3) = INDX2
-            status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%H2OprRate(:, :, 2), start, cnt)
-            _ASSERT(status == NF90_NOERR, 'Error reading upper bracket month: ' // trim(NF90_STRERROR(status)))
-
-            status = NF90_INQ_VARID(UNIT, 'H2OlsRate', varid)
-            _ASSERT(status == NF90_NOERR, 'Error getting varid for variable H2OlsRate: ' // trim(NF90_STRERROR(status)))
-            start(3) = INDX1
-            status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%H2OlsRate(:, :, 1), start, cnt)
-            _ASSERT(status == NF90_NOERR, 'Error reading lower bracket month: ' // trim(NF90_STRERROR(status)))
-            start(3) = INDX2
-            status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%H2OlsRate(:, :, 2), start, cnt)
-            _ASSERT(status == NF90_NOERR, 'Error reading upper bracket month: ' // trim(NF90_STRERROR(status)))
-
-         end if
-
-         status = NF90_CLOSE(UNIT)
-         _VERIFY(status)
-
-         _RETURN(_SUCCESS)
-      end subroutine read_species_on_root
 
       ! rc added in MAPL3 (MAPL2's macros set the host's RC and returned from here
       ! only, so Run went on after a failure)
@@ -1583,6 +1455,136 @@ contains
       end subroutine read_coords_on_root
 
    end subroutine read_clim_header
+
+   ! Reads the two bracketing months (INDX1, INDX2) of every species (and, with
+   ! H2O_ProdLoss, the water rates) from PCHEMFILE into PCHEM_STATE on root, and
+   ! broadcasts the concentrations and, with one climatology year, the production
+   ! rates and loss frequencies
+   subroutine read_clim_species(PCHEMFILE, VM, INDX1, INDX2, USE_H2O_ProdLoss, PCHEM_STATE, rc)
+      character(*), intent(in) :: PCHEMFILE
+      type(ESMF_VM) :: VM ! no intent, as MAPL_CommsBcast's
+      integer, intent(in) :: INDX1, INDX2
+      logical, intent(in) :: USE_H2O_ProdLoss
+      type(T_PCHEM_STATE), intent(inout) :: PCHEM_STATE
+      integer, intent(out) :: rc
+
+      integer :: status
+      integer :: start(3), cnt(3), UNIT, K, varid, comm
+      character(len=ESMF_MAXSTR) :: FieldName
+      integer :: read_status ! root's status, broadcast
+
+      call ESMF_VMGet(VM, mpiCommunicator=comm, _RC)
+
+      ! Root reads; its status goes to every rank, so all ranks fail together
+      ! instead of waiting in MPI_Bcast for a root that returned with an error
+      read_status = 0
+      if (MAPL_AM_I_ROOT()) call read_species_on_root(read_status)
+      call MAPL_CommsBcast(VM, read_status, 1, 0, _RC)
+      _VERIFY(read_status)
+      call MPI_Bcast(PCHEM_STATE%MNCV, size(PCHEM_STATE%MNCV), MPI_REAL, 0, comm, status)
+      _VERIFY(status)
+      if (PCHEM_STATE%climYears == 1) then
+         call MPI_Bcast(PCHEM_STATE%MNPL, size(PCHEM_STATE%MNPL), MPI_REAL, 0, comm, status)
+         _VERIFY(status)
+      end if
+
+      _RETURN(_SUCCESS)
+
+   contains
+
+      ! Root only: reads the two bracketing months of every species (and, with
+      ! H2O_ProdLoss, the water rates) into PCHEM_STATE
+      subroutine read_species_on_root(rc)
+         integer, intent(out) :: rc
+
+         integer :: status
+
+         status = NF90_OPEN(trim(PCHEMFILE), NF90_NOWRITE, UNIT)
+         _ASSERT(status == NF90_NOERR, 'Error opening file ' // trim(PCHEMFILE) // ': ' // trim(NF90_STRERROR(status)))
+
+         start(1) = 1
+         start(2) = 1
+         cnt(1) = PCHEM_STATE%NLATS
+         cnt(2) = PCHEM_STATE%NLEVS
+         cnt(3) = 1
+
+         do K = 1, PCHEM_STATE%NSPECIES
+            FieldName = PCHEM_STATE%ITEMNAMES(K)
+            status = NF90_INQ_VARID(UNIT, trim(FieldName), varid)
+            _ASSERT(status == NF90_NOERR, 'Error getting varid for variable ' // trim(FieldName) // ': ' // trim(NF90_STRERROR(status)))
+            ! Need two separate reads because INDX2 isn't always sequentially after INDX1, otherwise
+            ! we could combine the reads into one
+            start(3) = INDX1
+            status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%MNCV(:, :, K, 1), start, cnt)
+            _ASSERT(status == NF90_NOERR, 'Error reading lower bracket month: ' // trim(NF90_STRERROR(status)))
+            start(3) = INDX2
+            status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%MNCV(:, :, K, 2), start, cnt)
+            _ASSERT(status == NF90_NOERR, 'Error reading upper bracket month: ' // trim(NF90_STRERROR(status)))
+
+            ! Convert H2O to mass fraction.
+            if (K == PCHEM_STATE%H2O) then
+               PCHEM_STATE%MNCV(:, :, K, 1) = PCHEM_STATE%MNCV(:, :, K, 1) * (MAPL_H2OMW / MAPL_AIRMW)
+               PCHEM_STATE%MNCV(:, :, K, 2) = PCHEM_STATE%MNCV(:, :, K, 2) * (MAPL_H2OMW / MAPL_AIRMW)
+            end if
+
+            ! Production rates and loss frequencies. If multiple climYears, simply set to zero.
+            if (PCHEM_STATE%climYears == 1) then
+
+               status = NF90_INQ_VARID(UNIT, trim(FieldName) // '_PROD', varid)
+               _ASSERT(status == NF90_NOERR, 'Error getting varid for variable ' // trim(FieldName) // '_PROD: ' // trim(NF90_STRERROR(status)))
+               start(3) = INDX1
+               status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%MNPL(:, :, K, 1, 1), start, cnt)
+               _ASSERT(status == NF90_NOERR, 'Error reading lower bracket month for production: ' // trim(NF90_STRERROR(status)))
+               start(3) = INDX2
+               status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%MNPL(:, :, K, 1, 2), start, cnt)
+               _ASSERT(status == NF90_NOERR, 'Error reading upper bracket month for production: ' // trim(NF90_STRERROR(status)))
+               if (K == PCHEM_STATE%H2O) PCHEM_STATE%MNPL(:, :, K, 1, 1) = PCHEM_STATE%MNPL(:, :, K, 1, 1) &
+                    * (MAPL_H2OMW / MAPL_AIRMW)
+               if (K == PCHEM_STATE%H2O) PCHEM_STATE%MNPL(:, :, K, 1, 2) = PCHEM_STATE%MNPL(:, :, K, 1, 2) &
+                    * (MAPL_H2OMW / MAPL_AIRMW)
+               ! Loss
+               status = NF90_INQ_VARID(UNIT, trim(FieldName) // '_LOSS', varid)
+               _ASSERT(status == NF90_NOERR, 'Error getting varid for variable ' // trim(FieldName) // '_LOSS: ' // trim(NF90_STRERROR(status)))
+               start(3) = INDX1
+               status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%MNPL(:, :, K, 2, 1), start, cnt)
+               _ASSERT(status == NF90_NOERR, 'Error reading lower bracket month for loss: ' // trim(NF90_STRERROR(status)))
+               start(3) = INDX2
+               status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%MNPL(:, :, K, 2, 2), start, cnt)
+               _ASSERT(status == NF90_NOERR, 'Error reading upper bracket month for loss: ' // trim(NF90_STRERROR(status)))
+            end if
+
+         end do
+
+         !fli2 Read H2O production and loss rate if use_h2o_prodloss
+         if (USE_H2O_ProdLoss) then
+
+            status = NF90_INQ_VARID(UNIT, 'H2OprRate', varid)
+            _ASSERT(status == NF90_NOERR, 'Error getting varid for variable H2OprRate: ' // trim(NF90_STRERROR(status)))
+            start(3) = INDX1
+            status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%H2OprRate(:, :, 1), start, cnt)
+            _ASSERT(status == NF90_NOERR, 'Error reading lower bracket month: ' // trim(NF90_STRERROR(status)))
+            start(3) = INDX2
+            status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%H2OprRate(:, :, 2), start, cnt)
+            _ASSERT(status == NF90_NOERR, 'Error reading upper bracket month: ' // trim(NF90_STRERROR(status)))
+
+            status = NF90_INQ_VARID(UNIT, 'H2OlsRate', varid)
+            _ASSERT(status == NF90_NOERR, 'Error getting varid for variable H2OlsRate: ' // trim(NF90_STRERROR(status)))
+            start(3) = INDX1
+            status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%H2OlsRate(:, :, 1), start, cnt)
+            _ASSERT(status == NF90_NOERR, 'Error reading lower bracket month: ' // trim(NF90_STRERROR(status)))
+            start(3) = INDX2
+            status = NF90_GET_VAR(UNIT, varid, PCHEM_STATE%H2OlsRate(:, :, 2), start, cnt)
+            _ASSERT(status == NF90_NOERR, 'Error reading upper bracket month: ' // trim(NF90_STRERROR(status)))
+
+         end if
+
+         status = NF90_CLOSE(UNIT)
+         _VERIFY(status)
+
+         _RETURN(_SUCCESS)
+      end subroutine read_species_on_root
+
+   end subroutine read_clim_species
 
    ! Q from the TRCHEM service bundle, or null if no subscriber put it there. The
    ! bundle holds the subscribers' own fields (MAPL puts it in both states), and those
