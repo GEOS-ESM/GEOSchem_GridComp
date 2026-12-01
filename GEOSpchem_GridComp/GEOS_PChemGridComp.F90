@@ -105,6 +105,7 @@ module GEOS_PChemGridCompMod
    use ESMF
    use MAPL
    use mapl_TimeInterpolation_mod, only: MAPL_ClimInterpFac ! not re-exported by MAPL
+   use mapl_Interp_mod, only: MAPL_Interp ! not re-exported by MAPL (mapl_utils_api)
    use gFTL2_StringVector, only: StringVector
    use pflogger, only: logger_t => logger
    use Chem_RegistryMod
