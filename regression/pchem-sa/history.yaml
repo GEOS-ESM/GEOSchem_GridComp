@@ -1,0 +1,44 @@
+# Activates (requests) the PCHEM exports this case writes: 21 of the 22, every one
+# but H2O_PCRIT, which only UPDATE_H2O_PL fills (H2O_ProdLoss: 0 here). A
+# collection that never writes (start after the cap stop) still connects its
+# fields, so only these exports are allocated: MAPL3 leaves an allocated export
+# without a fill value uninitialized. List from reading the code, not yet checked
+# with a sentinel run (README.md). No geom/vertical_grid: native grid.
+mapl:
+  setServices:
+    sharedObj: libMAPL.history
+
+active_collections:
+  - pchem
+
+time_specs:
+  never: &never
+    frequency: PT20M
+    start: "3000-01-01T00:00:00"
+
+collections:
+  pchem:
+    template: "%c.%y4%m2%d2_%h2%n2z.nc4"
+    time_spec: *never
+    var_list:
+      OX_TEND:       {source: PCHEM.OX_TEND}
+      OX_PCRIT:      {source: PCHEM.OX_PCRIT}
+      H2O_TEND:      {source: PCHEM.H2O_TEND}
+      OX_PROD:       {source: PCHEM.OX_PROD}
+      OX_LOSS:       {source: PCHEM.OX_LOSS}
+      N2O_PROD:      {source: PCHEM.N2O_PROD}
+      N2O_LOSS:      {source: PCHEM.N2O_LOSS}
+      CFC11_PROD:    {source: PCHEM.CFC11_PROD}
+      CFC11_LOSS:    {source: PCHEM.CFC11_LOSS}
+      CFC12_PROD:    {source: PCHEM.CFC12_PROD}
+      CFC12_LOSS:    {source: PCHEM.CFC12_LOSS}
+      HCFC22_PROD:   {source: PCHEM.HCFC22_PROD}
+      HCFC22_LOSS:   {source: PCHEM.HCFC22_LOSS}
+      CH4_PROD:      {source: PCHEM.CH4_PROD}
+      CH4_LOSS:      {source: PCHEM.CH4_LOSS}
+      H2O_PROD:      {source: PCHEM.H2O_PROD}
+      H2O_LOSS:      {source: PCHEM.H2O_LOSS}
+      O3:            {source: PCHEM.O3}
+      O3PPMV:        {source: PCHEM.O3PPMV}
+      TO3:           {source: PCHEM.TO3}
+      TTO3:          {source: PCHEM.TTO3}

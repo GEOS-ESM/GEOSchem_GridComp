@@ -1,0 +1,7 @@
+# Read by PCHEM's SetServices (Chem_RegistryCreate, from the working directory)
+# to check doing_PC. Only the PC entries of Shared/Chem_Base/Chem_Registry.rc:
+# nbins_ and units_ are required once doing_ is yes; unlisted constituents are
+# off.
+doing_PC:  yes  # parameterized chemistry (GEOS-5)
+nbins_PC:       1   # parameterized chemistry (GEOS-5)
+units_PC:  'kg kg-1'     # parameterized chemistry (GEOS-5)

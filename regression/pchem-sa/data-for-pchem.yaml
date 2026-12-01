@@ -1,0 +1,38 @@
+# PCHEM's two imports (../../GEOSpchem_GridComp/PChem_StateSpecs.rc; O3AINC is not registered with
+# ALLOW_PCHEM_AINC_UPDATE: 0), restarted from the capture's "before" import.
+mapl:
+
+  setServices:
+    sharedObj: libconfigurable_gridcomp
+    userRoutine: setservices_
+
+  misc:
+    restart:
+      internal: true
+
+  states:
+    internal:
+      PLE:
+        standard_name: "air_pressure"
+        units: "Pa"
+        vertical_dim_spec: "edge"
+      TROPP:
+        standard_name: "tropopause_pressure"
+        units: "Pa"
+        vertical_dim_spec: "none"
+
+  # Exposes the internals as exports, which root.yaml connects to PCHEM
+  connections:
+    - src_comp: <self>
+      src_name: PLE
+      src_intent: internal
+      dst_comp: <self>
+      dst_name: PLE
+      dst_intent: export
+
+    - src_comp: <self>
+      src_name: TROPP
+      src_intent: internal
+      dst_comp: <self>
+      dst_name: TROPP
+      dst_intent: export

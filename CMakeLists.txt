@@ -7,6 +7,9 @@ esma_set_this ()
 esma_add_subdirectories(Shared GOCART GEOSpchem_GridComp)
 # esma_add_subdirectories(Shared GOCART TR GMI StratChem MAM MATRIX CARMA GAAS ACHEM)
 
+# Standalone regression tests of the ported components (regression/README.md)
+add_subdirectory(regression)
+
 # Temporarily bypass GEOSchem top-level library: GEOS_ChemGridComp.F90
 # USE-s non-ported components. Restore the block below when all SUBCOMPONENTS
 # are ported to MAPL3.
