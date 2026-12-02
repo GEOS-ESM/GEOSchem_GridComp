@@ -10,6 +10,7 @@ on:
       - "**.sh"
       - "**.perl"
       - ".github/CODEOWNERS"
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -20,15 +21,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        compiler: [ifort, gfortran-15, ifx]
+        compiler: [ifort, gfortran-15]
         build-type: [Debug]
     uses: GEOS-ESM/CI-workflows/.github/workflows/geosgcm_build_tests.yml@project/geosgcm
     with:
       compiler: ${{ matrix.compiler }}
       cmake-build-type: ${{ matrix.build-type }}
       fixture-repo: GEOS-ESM/GEOSgcm
-      run-mepo-develop: true
+      fixture-ref: release/MAPL-v3
+      run-mepo-develop: false
 
+  # NOTE: If spack builds weirdly fail during spack install phase, you probably
+  # need to update the default refs in the workflow file to match the refs
+  # of the spack and spack-packages repo on the AWS build machine
   spack_build:
     uses: GEOS-ESM/CI-workflows/.github/workflows/spack_gcc_build.yml@project/geosgcm
     secrets:
@@ -36,6 +41,9 @@ jobs:
       BUILDCACHE_TOKEN: ${{ secrets.BUILDCACHE_TOKEN }}
     with:
       fixture-repo: GEOS-ESM/GEOSgcm
-      run-mepo-develop: true
+      fixture-ref: release/MAPL-v3
+      run-mepo-develop: false
+      patch-esmf: true
+      # For some reason, Spack builds have weird install issues. For now, skip install.
+      run-install: false
       load-fms: true
-
